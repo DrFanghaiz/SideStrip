@@ -445,7 +445,7 @@ internal sealed class StripPreview : Control
     private StripLayoutResult layout;
     private string failure;
     private float dpiScale=1;
-    private Font labelFont,valueFont;
+    private Font labelFont,valueFont,unitFont;
     private bool resizing;
 
     public StripPreview()
@@ -512,11 +512,12 @@ internal sealed class StripPreview : Control
 
     private void EnsureFonts(float factor)
     {
-        float labelSize=11*dpiScale*factor,valueSize=13.5f*dpiScale*factor;
-        if(labelFont!=null&&valueFont!=null&&Math.Abs(labelFont.Size-labelSize)<0.05f&&Math.Abs(valueFont.Size-valueSize)<0.05f)return;
-        if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();
+        float labelSize=11*dpiScale*factor,valueSize=13.5f*dpiScale*factor,unitSize=10.5f*dpiScale*factor;
+        if(labelFont!=null&&valueFont!=null&&unitFont!=null&&Math.Abs(labelFont.Size-labelSize)<0.05f&&Math.Abs(valueFont.Size-valueSize)<0.05f&&Math.Abs(unitFont.Size-unitSize)<0.05f)return;
+        if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
         labelFont=new Font("Microsoft YaHei UI",labelSize,FontStyle.Regular,GraphicsUnit.Pixel);
         valueFont=new Font("Segoe UI",valueSize,FontStyle.Regular,GraphicsUnit.Pixel);
+        unitFont=new Font("Segoe UI",unitSize,FontStyle.Regular,GraphicsUnit.Pixel);
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -540,6 +541,7 @@ internal sealed class StripPreview : Control
         Ui.Fill(g,Colors.Bar,card,10*ScaleFactor);
         using(var path=Ui.Round(card,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
         int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
+        var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter;
         for(int i=0;i<layout.Cells.Length;i++)
         {
             var cell=layout.Cells[i];var b=cell.Bounds;
@@ -550,10 +552,22 @@ internal sealed class StripPreview : Control
             int nameWidth=Math.Min(cap,TextWidth(g,name,labelFont));
             var nameRect=new Rectangle(x+pad2,y,nameWidth,h);
             var valueRect=new Rectangle(nameRect.Right+gap,y,x+w-nameRect.Right-pad8,h);
-            TextRenderer.DrawText(g,MetricCatalog.Format(item,style),valueFont,valueRect,Colors.Ink,
-                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g,name,labelFont,nameRect,Colors.Muted,
-                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            string text=MetricCatalog.Format(item,style);
+            if(text=="—")TextRenderer.DrawText(g,text,valueFont,valueRect,Colors.Muted,flags);
+            else if(item.Unit=="s")TextRenderer.DrawText(g,text,valueFont,valueRect,Colors.Ink,flags);
+            else
+            {
+                string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
+                int numberWidth=TextWidth(g,number,valueFont);
+                TextRenderer.DrawText(g,number,valueFont,new Rectangle(valueRect.X,valueRect.Y,numberWidth,valueRect.Height),Colors.Ink,flags);
+                if(unit.Length!=0)
+                {
+                    int unitGap=unit=="%"||unit=="°C"?0:(int)Math.Round(3*dpiScale*factor);
+                    var unitRect=new Rectangle(valueRect.X+numberWidth+unitGap,valueRect.Y,valueRect.Width-numberWidth-unitGap,valueRect.Height);
+                    if(unitRect.Width>0)TextRenderer.DrawText(g,unit,unitFont,unitRect,Colors.Muted,flags);
+                }
+            }
+            TextRenderer.DrawText(g,name,labelFont,nameRect,Colors.Muted,flags);
             bool last=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=b.Top;
             if(!last)using(var pen=new Pen(Colors.Line))
                 g.DrawLine(pen,x+w-1,y+(int)Math.Round(7*dpiScale*factor),x+w-1,y+h-(int)Math.Round(7*dpiScale*factor));
@@ -565,7 +579,7 @@ internal sealed class StripPreview : Control
 
     protected override void Dispose(bool disposing)
     {
-        if(disposing){if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();}
+        if(disposing){if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();}
         base.Dispose(disposing);
     }
 }

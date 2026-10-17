@@ -79,7 +79,7 @@ internal sealed class MonitorBar : Form
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
     private Icon trayIcon;
     private Color trayColor;
-    private Font labelFont,valueFont;
+    private Font labelFont,valueFont,unitFont;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,MetricInfo> current=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,string> valueReservations=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -130,9 +130,10 @@ internal sealed class MonitorBar : Form
     }
     private void SetFonts(float nextScale)
     {
-        if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();
+        if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
         labelFont=new Font("Microsoft YaHei UI",11*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         valueFont=new Font("Segoe UI",13.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
+        unitFont=new Font("Segoe UI",10.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         scale=nextScale;
     }
     private MetricInfo FindMetric(string id){MetricInfo item;return catalogue.TryGetValue(id,out item)?item:MetricCatalog.Unknown(id);}
@@ -435,7 +436,7 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
-            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();
+            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -454,7 +455,26 @@ internal sealed class MonitorBar : Form
             var nameRect=new Rectangle(bounds.X+P(2),bounds.Y,nameWidth,bounds.Height);
             var valueRect=new Rectangle(nameRect.Right+P(4),bounds.Y,bounds.Right-nameRect.Right-P(8),bounds.Height);
             TextRenderer.DrawText(g,item.ShortName,labelFont,nameRect,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g,text,valueFont,valueRect,samplingError==null?colors.Ink:colors.Warning,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+            if(samplingError!=null)
+                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Warning,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+            else if(text=="—")
+                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+            else if(item.Unit=="s")
+                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+            else
+            {
+                string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
+                int numberWidth=TextWidth(g,number,valueFont);
+                TextRenderer.DrawText(g,number,valueFont,new Rectangle(valueRect.X,valueRect.Y,numberWidth,valueRect.Height),colors.Ink,
+                    TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                if(unit.Length!=0)
+                {
+                    int gap=unit=="%"||unit=="°C"?0:P(3);
+                    var unitRect=new Rectangle(valueRect.X+numberWidth+gap,valueRect.Y,valueRect.Width-numberWidth-gap,valueRect.Height);
+                    if(unitRect.Width>0)TextRenderer.DrawText(g,unit,unitFont,unitRect,colors.Muted,
+                        TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                }
+            }
             bool lastInRow=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=cell.Bounds.Top;
             if(!lastInRow)using(var line=new Pen(colors.Line))g.DrawLine(line,bounds.Right-1,bounds.Y+P(7),bounds.Right-1,bounds.Bottom-P(7));
         }

@@ -171,6 +171,16 @@ internal static class MetricCatalog
         if(number.Length>8)number=value.ToString("0.##E+0",CultureInfo.InvariantCulture);
         return number+(unit==""?"":unit=="%"||unit=="°C"?unit:" "+unit);
     }
+    public static void SplitValue(string text,out string number,out string unit)
+    {
+        number=text;unit="";
+        if(string.IsNullOrEmpty(text)||text=="—")return;
+        int index=0;
+        while(index<text.Length&&(char.IsDigit(text[index])||text[index]=='-'||text[index]=='−'||text[index]=='.'||text[index]==','))index++;
+        if(index==0)return;
+        number=text.Substring(0,index);
+        unit=text.Substring(index).Trim();
+    }
     public static string Reserve(MetricInfo metric)
     {
         switch(metric.Unit){case "%":return metric.Id=="app.cpu"?"100.0%":"100%";case "°C":return "−100°C";case "B/s":return "1023.9 MiB/s";
