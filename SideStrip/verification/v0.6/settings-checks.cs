@@ -102,8 +102,10 @@ internal static class SettingsChecks
                 Grid(form).Rows[0].Cells["label"].Value="处理器";Invoke(form,"Save",false);
                 Assert(saves==1&&!form.IsDisposed&&saved.StyleFor("cpu.usage").Label=="处理器","Apply must commit without closing.");
                 Assert(!Field<ActionButton>(form,"applyButton").Enabled,"Applied draft must be clean.");
+                Field<SegmentedChoice>(form,"accentChoice").SelectedIndex=1;Click(Field<ActionButton>(form,"applyButton"));
+                Assert(saves==2&&saved.Accent=="Claude","Accent choice must persist through Apply.");
                 Grid(form).Rows[0].Cells["label"].Value="尚未应用";form.Close();
-                Assert(saves==1&&saved.StyleFor("cpu.usage").Label=="处理器","Cancel/close must not save later edits.");
+                Assert(saves==2&&saved.StyleFor("cpu.usage").Label=="处理器","Cancel/close must not save later edits.");
             }
         });
         Check("empty_selection_is_recoverable_and_cannot_be_saved",delegate{

@@ -28,6 +28,7 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedChoice pageChoice=new SegmentedChoice(new[]{"横条指标","外观","采集"});
     private readonly SegmentedChoice scope=new SegmentedChoice(new[]{"已显示","常用","全部"});
     private readonly SegmentedChoice themeChoice=new SegmentedChoice(new[]{"浅色","深色","跟随系统"});
+    private readonly SegmentedChoice accentChoice=new SegmentedChoice(new[]{"Apple 蓝","Claude 陶土"});
     private readonly SegmentedChoice intervalChoice=new SegmentedChoice(new[]{"0.5 秒","1 秒","2 秒","5 秒"});
     private readonly ThemedComboBox groupFilter=new ThemedComboBox(),deviceFilter=new ThemedComboBox(),monitor=new ThemedComboBox(),gpu=new ThemedComboBox();
     private readonly TextBox search=new TextBox(),details=new TextBox(),permission=new TextBox();
@@ -41,7 +42,8 @@ internal sealed class SettingsForm : Form
     private readonly StripPreview preview=new StripPreview();
     private readonly Dictionary<string,float> screenScales=new Dictionary<string,float>(StringComparer.Ordinal);
     private Label previewCaption;
-    private Label searchHint;    private string formError,lastMessage="",lastDefinition="";
+    private Label searchHint;
+    private string formError,lastMessage="",lastDefinition="";
     private bool updating,discovering,initialized;
     private int hoverRow=-1;
 
@@ -61,7 +63,7 @@ internal sealed class SettingsForm : Form
         bodyFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         smallFont=new Font("Microsoft YaHei UI",11*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         titleFont=new Font("Microsoft YaHei UI",20*scale,FontStyle.Bold,GraphicsUnit.Pixel);
-        Font=bodyFont;colors=Palette.For(current.Theme);
+        Font=bodyFont;colors=Palette.For(current.Theme,current.Accent);
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
 
         header.Name="settingsHeader";header.Dock=DockStyle.Top;header.Height=P(120);header.MouseDown+=DragWindow;
@@ -131,16 +133,18 @@ internal sealed class SettingsForm : Form
 
         LabelAt(appearancePage,"主题",24,30,130,30,bodyFont);
         SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",170,26,566,36);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
-        LabelAt(appearancePage,"主题可在此预览；点击“应用”后更新横条并保留设置窗口。",24,76,712,20,smallFont);
-        LabelAt(appearancePage,"停靠显示器",24,126,130,30,bodyFont);
-        ComboAt(appearancePage,monitor,"monitor","停靠显示器",170,122,566);
+        LabelAt(appearancePage,"配色",24,86,130,30,bodyFont);
+        SegmentAt(appearancePage,accentChoice,"accentChoice","配色主题",170,82,566,36);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
+        LabelAt(appearancePage,"Apple 蓝为默认，Claude 陶土可选；配色会即时反映在下方预览。",24,132,712,20,smallFont);
+        LabelAt(appearancePage,"停靠显示器",24,178,130,30,bodyFont);
+        ComboAt(appearancePage,monitor,"monitor","停靠显示器",170,174,566);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
-        LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,174,712,56,bodyFont);
-        LabelAt(appearancePage,"横条预览",24,250,300,24,bodyFont);
+        LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,226,712,56,bodyFont);
+        LabelAt(appearancePage,"横条预览",24,302,300,24,bodyFont);
         preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;
-        preview.SetBounds(P(24),P(282),P(712),P(64));appearancePage.Controls.Add(preview);
-        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,P(350),712,20,smallFont);
+        preview.SetBounds(P(24),P(334),P(712),P(64));appearancePage.Controls.Add(preview);
+        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,P(400),712,20,smallFont);
         preview.SizeChanged+=delegate{previewCaption.Top=preview.Bottom+P(8);};
 
         LabelAt(collectionPage,"刷新间隔",24,24,130,30,bodyFont);
@@ -169,6 +173,7 @@ internal sealed class SettingsForm : Form
         search.TextChanged+=delegate{if(initialized)RebuildGrid();};
         groupFilter.SelectionChangeCommitted+=delegate{RebuildGrid();};deviceFilter.SelectionChangeCommitted+=delegate{RebuildGrid();};
         themeChoice.SelectedIndexChanged+=delegate{ApplyPalette();Changed();};
+        accentChoice.SelectedIndexChanged+=delegate{ApplyPalette();Changed();};
         intervalChoice.SelectedIndexChanged+=delegate{Changed();};monitor.SelectionChangeCommitted+=delegate{Changed();};gpu.SelectionChangeCommitted+=delegate{Changed();};
         Resize+=delegate{Arrange();};
         initialized=true;Arrange();ApplyPalette();UpdateMetrics(metrics,message,false);UpdatePreview();UpdateStatus();
@@ -305,6 +310,7 @@ internal sealed class SettingsForm : Form
     private string CurrentId{get{return grid.CurrentRow==null?null:(string)grid.CurrentRow.Tag;}}
     private string SelectedKey(ThemedComboBox box){return box.SelectedItem==null?"":((Choice)box.SelectedItem).Key;}
     private string ThemeChoice{get{return Themes[themeChoice.SelectedIndex];}}
+    private string AccentChoice{get{return accentChoice.SelectedIndex==1?"Claude":"Apple";}}
     private MetricInfo Find(string id){MetricInfo item;return catalogue.TryGetValue(id,out item)?item:MetricCatalog.Unknown(id);}
     private IEnumerable<MetricInfo> Filtered()
     {
@@ -449,12 +455,12 @@ internal sealed class SettingsForm : Form
     public void UpdatePermission(string message){permission.Text=message;permission.AccessibleDescription=message;ScrollToFit(permission);}
     private AppSettings CurrentDraft()
     {
-        var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
+        var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.Accent=AccentChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
         next.MonitorId=SelectedKey(monitor);next.GpuId=SelectedKey(gpu);return next;
     }
     private bool IsChanged()
     {
-        var next=CurrentDraft();return next.Theme!=original.Theme||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
+        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
             !next.MetricIds.SequenceEqual(original.MetricIds)||next.MetricStyles.Count!=original.MetricStyles.Count||next.MetricStyles.Any(p=>!original.MetricStyles.ContainsKey(p.Key)||p.Value.Label!=original.MetricStyles[p.Key].Label||p.Value.Decimals!=original.MetricStyles[p.Key].Decimals);
     }
     private void Changed(){formError=null;UpdatePreview();UpdateStatus();}
@@ -521,7 +527,7 @@ internal sealed class SettingsForm : Form
     }
     private void ApplyPalette()
     {
-        colors=Palette.For(ThemeChoice);BackColor=colors.Background;ForeColor=colors.Ink;ApplyColors(this);
+        colors=Palette.For(ThemeChoice,AccentChoice);BackColor=colors.Background;ForeColor=colors.Ink;ApplyColors(this);
         preview.Colors=colors;preview.Invalidate();
         foreach(var control in new Control[]{footer,searchFrame,search,grid,details,emptyState})control.BackColor=colors.Surface;
         // The permission status reads as page text, not as an empty panel when it holds one line.

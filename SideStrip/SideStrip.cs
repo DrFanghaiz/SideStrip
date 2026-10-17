@@ -77,7 +77,8 @@ internal sealed class MonitorBar : Form
     private readonly NotifyIcon tray=new NotifyIcon();
     private readonly ContextMenuStrip trayMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
-    private readonly Icon trayIcon;
+    private Icon trayIcon;
+    private Color trayColor;
     private Font labelFont,valueFont;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,MetricInfo> current=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
@@ -100,7 +101,7 @@ internal sealed class MonitorBar : Form
 
     public MonitorBar(Screen screen,AppSettings initial,bool openSettings)
     {
-        settings=initial.Copy();openSettingsOnStart=openSettings;colors=Palette.For(settings.Theme);
+        settings=initial.Copy();openSettingsOnStart=openSettings;colors=Palette.For(settings.Theme,settings.Accent);
         foreach(var metric in MetricCatalog.Common())catalogue.Add(metric.Id,metric);
         Text="SideStrip — 副屏性能监控";AccessibleName="SideStrip 副屏性能监控";
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;ShowInTaskbar=false;DoubleBuffered=true;
@@ -109,7 +110,7 @@ internal sealed class MonitorBar : Form
         preferences.TabIndex=0;more.TabIndex=1;
         preferences.Click+=delegate{OpenSettings();};more.Click+=delegate{trayMenu.Show(more,new Point(0,more.Height));};
         tip.SetToolTip(preferences,"指标与外观设置");tip.SetToolTip(more,"隐藏或退出 SideStrip");Controls.Add(preferences);Controls.Add(more);
-        trayIcon=CreateTrayIcon();tray.Icon=trayIcon;tray.Text="SideStrip · 等待采样";
+        tray.Text="SideStrip · 等待采样";
         trayMenu.Items.Add("指标与外观…",null,delegate{OpenSettings();});
         visibilityItem.Click+=delegate{ToggleVisibility();};trayMenu.Items.Add(visibilityItem);
         trayMenu.Items.Add(new ToolStripSeparator());trayMenu.Items.Add("退出 SideStrip",null,delegate{Close();});
@@ -288,7 +289,12 @@ internal sealed class MonitorBar : Form
     }
     private void UpdateColors()
     {
-        colors=Palette.For(settings.Theme);BackColor=colors.Bar;ForeColor=colors.Ink;
+        colors=Palette.For(settings.Theme,settings.Accent);BackColor=colors.Bar;ForeColor=colors.Ink;
+        if(trayIcon==null||trayColor!=colors.Accent)
+        {
+            var previous=trayIcon;trayIcon=CreateTrayIcon(colors.Accent);trayColor=colors.Accent;tray.Icon=trayIcon;
+            if(previous!=null)previous.Dispose();
+        }
         preferences.Colors=more.Colors=colors;preferences.BackColor=more.BackColor=colors.Bar;
         trayMenu.BackColor=colors.Background;trayMenu.ForeColor=colors.Ink;trayMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
         preferences.Invalidate();more.Invalidate();Invalidate();
@@ -429,7 +435,7 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
-            tray.Dispose();trayMenu.Dispose();trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();
+            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -463,11 +469,11 @@ internal sealed class MonitorBar : Form
         var item=FindMetric(id);MetricInfo live;string status=current.TryGetValue(id,out live)?live.Status:"当前未读取到值";
         tip.SetToolTip(this,item.Name+(item.Device.Length==0?"":"\n"+item.Device)+"\n"+MetricCatalog.SourceOf(item)+"\n"+status);
     }
-    private static Icon CreateTrayIcon()
+    private static Icon CreateTrayIcon(Color color)
     {
         using(var bitmap=new Bitmap(32,32))using(var g=Graphics.FromImage(bitmap))
         {
-            g.SmoothingMode=SmoothingMode.AntiAlias;Ui.Fill(g,Color.FromArgb(198,97,63),new RectangleF(0,0,31,31),10);Ui.Pulse(g,Color.White,5,5,0.85f);
+            g.SmoothingMode=SmoothingMode.AntiAlias;Ui.Fill(g,color,new RectangleF(0,0,31,31),10);Ui.Pulse(g,Color.White,5,5,0.85f);
             IntPtr handle=bitmap.GetHicon();try{using(var borrowed=Icon.FromHandle(handle))return (Icon)borrowed.Clone();}finally{Native.DestroyIcon(handle);}
         }
     }

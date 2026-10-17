@@ -1,6 +1,6 @@
 # Claude Design System 参考（open-claude-ui）
 
-来源：[Caho1/open-claude-ui](https://github.com/Caho1/open-claude-ui)（MIT）。本地参考包由用户提供（`open-claude-ui-main.zip`）。本文件只记录与本项目相关的 token 与原则，不引入其 React 代码。
+来源：[Caho1/open-claude-ui](https://github.com/Caho1/open-claude-ui)（MIT）。本地参考包由用户提供（`open-claude-ui-main.zip`）。本文件只记录与本项目相关的 token 与原则，不引入其 React 代码。SideStrip 默认使用 Apple 系统蓝；“外观 > 配色”可切换到本文件描述的 Claude 陶土配色。
 
 ## 核心结论
 

@@ -16,6 +16,7 @@ internal sealed class MetricStyle
 internal sealed class AppSettings
 {
     public string Theme { get; set; }
+    public string Accent { get; set; }
     public string MonitorId { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }
@@ -24,7 +25,7 @@ internal sealed class AppSettings
     internal static string FilePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SideStrip", "settings.json"); } }
     public AppSettings()
     {
-        Theme="Light";MonitorId="";GpuId="";IntervalMs=1000;
+        Theme="Light";Accent="Apple";MonitorId="";GpuId="";IntervalMs=1000;
         MetricIds=new[]{"cpu.usage","gpu.usage","gpu.temperature","memory.used","network.download","network.upload"};
         MetricStyles=new Dictionary<string,MetricStyle>(StringComparer.Ordinal);
     }
@@ -37,6 +38,7 @@ internal sealed class AppSettings
     public void Validate()
     {
         if(Theme!="Light"&&Theme!="Dark"&&Theme!="System")throw new ArgumentException("外观必须是浅色、深色或跟随系统。");
+        if(Accent!="Apple"&&Accent!="Claude")throw new ArgumentException("配色必须是 Apple 或 Claude。");
         if(IntervalMs!=500&&IntervalMs!=1000&&IntervalMs!=2000&&IntervalMs!=5000)throw new ArgumentException("刷新间隔必须是 0.5、1、2 或 5 秒。");
         if(MetricIds==null||MetricIds.Length==0)throw new ArgumentException("请至少选择一项显示指标。");
         if(MetricIds.Any(string.IsNullOrWhiteSpace)||MetricIds.Distinct(StringComparer.Ordinal).Count()!=MetricIds.Length)
