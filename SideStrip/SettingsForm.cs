@@ -202,6 +202,7 @@ internal sealed class SettingsForm : Form
         grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=P(32);grid.RowTemplate.Height=P(42);
         grid.DefaultCellStyle.Padding=new Padding(P(6),P(3),P(6),P(3));
         grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="enabled",HeaderText="显示",Width=P(44),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns["enabled"].HeaderCell.Style.Alignment=DataGridViewContentAlignment.MiddleCenter;
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="metric",HeaderText="指标 / 设备",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(140),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["metric"].DefaultCellStyle.WrapMode=DataGridViewTriState.True;
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="label",HeaderText="横条简称",Width=P(104),MaxInputLength=24,SortMode=DataGridViewColumnSortMode.NotSortable});
@@ -236,22 +237,22 @@ internal sealed class SettingsForm : Form
         if(column=="enabled")
         {
             bool on=Convert.ToBoolean(e.Value??false);
-            int size=P(17),radius=(int)Math.Round(4.5*scale);
+            int size=P(14),radius=(int)Math.Round(3*scale);
             var box=new Rectangle(bounds.X+(bounds.Width-size)/2,bounds.Y+(bounds.Height-size)/2,size,size);
             if(on)
             {
                 Ui.Fill(e.Graphics,colors.Action,box,radius);
-                using(var pen=new Pen(Color.White,1.8f*scale))
+                using(var pen=new Pen(Color.White,1.35f*scale))
                 {
                     pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
-                    float x=box.X,y=box.Y,s=size/17f;
-                    e.Graphics.DrawLines(pen,new[]{new PointF(x+4.4f*s,y+8.7f*s),new PointF(x+7.1f*s,y+11.5f*s),new PointF(x+12.3f*s,y+5.4f*s)});
+                    float x=box.X,y=box.Y,s=size/14f;
+                    e.Graphics.DrawLines(pen,new[]{new PointF(x+3.5f*s,y+7.6f*s),new PointF(x+6.3f*s,y+10.4f*s),new PointF(x+11.3f*s,y+4.3f*s)});
                 }
             }
             else
             {
                 Ui.Fill(e.Graphics,colors.Surface,box,radius);
-                using(var path=Ui.Round(box,radius))using(var pen=new Pen(Ui.Blend(colors.Line,colors.Muted,0.5f),1f))e.Graphics.DrawPath(pen,path);
+                using(var path=Ui.Round(box,radius))using(var pen=new Pen(Ui.Blend(colors.Line,colors.Muted,0.35f),1f*scale))e.Graphics.DrawPath(pen,path);
             }
             e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;return;
         }
