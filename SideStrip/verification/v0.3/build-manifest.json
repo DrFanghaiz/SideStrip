@@ -1,0 +1,57 @@
+{
+  "BuildTime": "2026-10-14T19:30:10.5754531+08:00",
+  "BinarySHA256": "52F26714F208B4F431BF3379833CC6BF82F9C024DAE1E89C337B1D6050232817",
+  "SourceSHA256": [
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\Appearance.cs",
+      "Hash": "2D286BED50D1C93495566B4023BA7A36FA5983102E3C9A0FB4F733FF6E5F3CD1"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\AppSettings.cs",
+      "Hash": "509802CE0CFC9B391EF7FCC33D6A041D234B1A2C270D2C2822AF2ECA318863F4"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\HardwareSensors.cs",
+      "Hash": "D5B34A7C6B401AA654312490736A4918DF0115E34C25EB2F29C81E923CDB839C"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\Native.cs",
+      "Hash": "9968472236459D7D551A9055A5AF65719A83FACC9081907E3279C3D1DE7913E8"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\SettingsForm.cs",
+      "Hash": "962B384A1CB1B4BAFCCF24F1CD0B5A700EC9D286A63BC5DF934AD4F8D8ECC449"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\SideStrip.cs",
+      "Hash": "13A945C84AC60E6D44228BFE290DB1A21577373F597B2DA671E9636D459418D3"
+    }
+  ],
+  "CompiledSourceSHA256": [
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\Appearance.cs",
+      "Hash": "A64E6FAFD25E551272C1682344589AA8AB75465DB10D5224D7957115C497A527"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\AppSettings.cs",
+      "Hash": "509802CE0CFC9B391EF7FCC33D6A041D234B1A2C270D2C2822AF2ECA318863F4"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\HardwareSensors.cs",
+      "Hash": "D5B34A7C6B401AA654312490736A4918DF0115E34C25EB2F29C81E923CDB839C"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\Native.cs",
+      "Hash": "31AA8C3401AFC0AFFCF0D3D0D5D20DD4E638D0908CE5BEEDC2AAA0710E21EA09"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\SettingsForm.cs",
+      "Hash": "1076E12E63C0CD6B0ECB79BB7457088313BD6656F88D9A55BFE26F9194BDFA7B"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\SideStrip.cs",
+      "Hash": "9EFF0E4D8E51979AFEA5748E087C6E89956BF6D7AB742F53CED71CF9D3AAE987"
+    }
+  ],
+  "SourceNormalization": "After compilation, only CRLF was restored to original LF; decoded source text excluding CR verified identical. Executable unchanged."
+}

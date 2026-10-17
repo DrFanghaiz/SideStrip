@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+
+internal sealed class MetricStyle
+{
+    public string Label { get; set; }
+    public int Decimals { get; set; }
+    public MetricStyle() { Label="";Decimals=-1; }
+    public MetricStyle Copy() { return (MetricStyle)MemberwiseClone(); }
+}
+
+internal sealed class AppSettings
+{
+    public string Theme { get; set; }
+    public string MonitorId { get; set; }
+    public string GpuId { get; set; }
+    public int IntervalMs { get; set; }
+    public string[] MetricIds { get; set; }
+    public Dictionary<string,MetricStyle> MetricStyles { get; set; }
+    internal static string FilePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SideStrip", "settings.json"); } }
+    public AppSettings()
+    {
+        Theme="Light";MonitorId="";GpuId="";IntervalMs=1000;
+        MetricIds=new[]{"cpu.usage","gpu.usage","gpu.temperature","memory.used","network.download","network.upload"};
+        MetricStyles=new Dictionary<string,MetricStyle>(StringComparer.Ordinal);
+    }
+    public MetricStyle StyleFor(string id) {MetricStyle style;return MetricStyles.TryGetValue(id,out style)?style:new MetricStyle();}
+    public AppSettings Copy()
+    {
+        var copy=(AppSettings)MemberwiseClone();copy.MetricIds=(string[])MetricIds.Clone();
+        copy.MetricStyles=MetricStyles.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);return copy;
+    }
+    public void Validate()
+    {
+        if(Theme!="Light"&&Theme!="Dark"&&Theme!="System")throw new ArgumentException("外观必须是浅色、深色或跟随系统。");
+        if(IntervalMs!=500&&IntervalMs!=1000&&IntervalMs!=2000&&IntervalMs!=5000)throw new ArgumentException("刷新间隔必须是 0.5、1、2 或 5 秒。");
+        if(MetricIds==null||MetricIds.Length==0)throw new ArgumentException("请至少选择一项显示指标。");
+        if(MetricIds.Any(string.IsNullOrWhiteSpace)||MetricIds.Distinct(StringComparer.Ordinal).Count()!=MetricIds.Length)
+            throw new ArgumentException("显示指标包含空值或重复项，请重新选择。");
+        if(MetricStyles==null)throw new ArgumentException("指标显示设置不能为空。");
+        foreach(var entry in MetricStyles)
+        {
+            if(string.IsNullOrWhiteSpace(entry.Key)||entry.Value==null)throw new ArgumentException("指标显示设置无效。");
+            var style=entry.Value;
+            if(style.Label==null||style.Label.Length>24||style.Label.Any(char.IsControl))
+                throw new ArgumentException("指标简称最多 24 个字符，不能包含换行或控制字符。");
+            if(style.Decimals < -1||style.Decimals > 2)throw new ArgumentException("指标精度必须是自动、整数、1 位或 2 位小数。");
+        }
+    }
+    internal static AppSettings Parse(string json)
+    {
+        var serializer=new JavaScriptSerializer();
+        var fields=serializer.Deserialize<Dictionary<string,object>>(json);
+        if(fields==null)throw new InvalidDataException("SideStrip 设置文件为空。");
+        var settings=serializer.Deserialize<AppSettings>(json);
+        if(!fields.ContainsKey("MetricIds"))
+        {
+            var ids=new List<string>();
+            bool temperature=!fields.ContainsKey("ShowTemperature")||Convert.ToBoolean(fields["ShowTemperature"]);
+            if(!fields.ContainsKey("ShowCpu")||Convert.ToBoolean(fields["ShowCpu"])) {ids.Add("cpu.usage");if(temperature)ids.Add("cpu.temperature");}
+            if(!fields.ContainsKey("ShowGpu")||Convert.ToBoolean(fields["ShowGpu"])) {ids.Add("gpu.usage");if(temperature)ids.Add("gpu.temperature");}
+            if(!fields.ContainsKey("ShowMemory")||Convert.ToBoolean(fields["ShowMemory"]))ids.Add("memory.used");
+            if(!fields.ContainsKey("ShowNetwork")||Convert.ToBoolean(fields["ShowNetwork"]))ids.AddRange(new[]{"network.download","network.upload"});
+            settings.MetricIds=ids.ToArray();
+        }
+        settings.Validate();return settings;
+    }
+    public static AppSettings Load(){return File.Exists(FilePath)?Parse(File.ReadAllText(FilePath,Encoding.UTF8)):new AppSettings();}
+    public void Save()
+    {
+        Validate();Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+        File.WriteAllText(FilePath,new JavaScriptSerializer().Serialize(this),new UTF8Encoding(false));
+    }
+}

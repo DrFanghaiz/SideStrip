@@ -1,0 +1,26 @@
+{
+  "Version": "LiteMonitor v1.3.6",
+  "Source": "https://github.com/Diorser/LiteMonitor/releases/tag/v1.3.6",
+  "AssetSHA256": "966C60E0E327D995F8F6EDF59C630331A24FDC7AEB4C5765AB539CBF6A6471D7",
+  "Executed": true,
+  "ProcessIdDuringReview": 10088,
+  "ObservedPages": [
+    "主界面设置",
+    "监控项显示：主界面分组",
+    "监控项显示：任务栏/横条模式，仅看显示项"
+  ],
+  "Findings": [
+    "名称、单位、显示开关和排序同一行",
+    "任务栏/横条可筛选仅启用项",
+    "固定应用/取消/确定按钮",
+    "硬件与界面配置分区"
+  ],
+  "Adopted": [
+    "单列表同行编辑与排序",
+    "默认仅显示已选指标",
+    "应用保留窗口，完成保存关闭",
+    "外观和采集独立页面"
+  ],
+  "Boundary": "管理员窗口可读取，自动点击未生效；用户辅助打开和切换页面。没有声称完成全部交互的自动测试。参考程序已由用户正常退出。",
+  "NoSourceCodeCopied": true
+}

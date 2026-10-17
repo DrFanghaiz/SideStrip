@@ -1,0 +1,66 @@
+{
+  "Version": "0.9.6",
+  "TargetFramework": "net472",
+  "Source": "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6",
+  "Archive": "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/download/v0.9.6/LibreHardwareMonitor.zip",
+  "ArchiveSha256": "086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001",
+  "OfficialAssetDigestVerified": true,
+  "RuntimeDllCount": 9,
+  "RuntimeBytes": 2934528.0,
+  "Files": [
+    {
+      "File": "runtime/BlackSharp.Core.dll",
+      "Bytes": 32768,
+      "Assembly": "BlackSharp.Core, Version=1.0.7.0, Culture=neutral, PublicKeyToken=null",
+      "Sha256": "cafb93afcc8d8a367e21f619673d05c06887d8964867fed1371f02ded1cd3e23"
+    },
+    {
+      "File": "runtime/DiskInfoToolkit.dll",
+      "Bytes": 903680,
+      "Assembly": "DiskInfoToolkit, Version=1.1.2.0, Culture=neutral, PublicKeyToken=null",
+      "Sha256": "1acbf51b3c10c51c986cf43021680d34a2e38d9a5ba652bcfa9a1b5f7fc09800"
+    },
+    {
+      "File": "runtime/HidSharp.dll",
+      "Bytes": 262792,
+      "Assembly": "HidSharp, Version=2.6.4.0, Culture=neutral, PublicKeyToken=null",
+      "Sha256": "d86690efde30ea9179f669320f39148853793b743a98b531afeaf30598e22f54"
+    },
+    {
+      "File": "runtime/LibreHardwareMonitorLib.dll",
+      "Bytes": 1203200,
+      "Assembly": "LibreHardwareMonitorLib, Version=0.9.6.0, Culture=neutral, PublicKeyToken=null",
+      "Sha256": "6ebc194316536ba61af5be24508ad9fcbb2ecc685e716c12e787c79530f66bf0"
+    },
+    {
+      "File": "runtime/RAMSPDToolkit-NDD.dll",
+      "Bytes": 233472,
+      "Assembly": "RAMSPDToolkit-NDD, Version=1.4.2.0, Culture=neutral, PublicKeyToken=null",
+      "Sha256": "b6882354c7c8ec186617e421507743dbfae09c5c1fc24cef76a1d0c0c26651de"
+    },
+    {
+      "File": "runtime/System.Buffers.dll",
+      "Bytes": 23816,
+      "Assembly": "System.Buffers, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51",
+      "Sha256": "2d78d770c9cb997199154ae8c018b9f1d1efbc86729f7264dde6dbad2a12cac3"
+    },
+    {
+      "File": "runtime/System.Memory.dll",
+      "Bytes": 145200,
+      "Assembly": "System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51",
+      "Sha256": "d5e8e4866f9cfa66f7765660f84b210198893e55335487afe5ebda342c0e913d"
+    },
+    {
+      "File": "runtime/System.Numerics.Vectors.dll",
+      "Bytes": 110344,
+      "Assembly": "System.Numerics.Vectors, Version=4.1.6.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "Sha256": "20c2fa81b8c70d651099d762954f285fd4f942e63b2d7217c145dab8d4b2f4c9"
+    },
+    {
+      "File": "runtime/System.Runtime.CompilerServices.Unsafe.dll",
+      "Bytes": 19256,
+      "Assembly": "System.Runtime.CompilerServices.Unsafe, Version=6.0.3.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "Sha256": "08cbd7278b66f1e68425a82d4b97181a4130d93e3dd91831407aba7212ccdacf"
+    }
+  ]
+}

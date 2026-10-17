@@ -1,0 +1,45 @@
+{
+  "Difference": "using (var path = Ui.Round(new RectangleF(0, 0, control.Width, control.Height), P(7))) control.Region = new Region(path);",
+  "Sources": [
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-Native.cs",
+      "Hash": "2AFBF9B18F812A092499D5FF75BFAF3C8DD637A8D7317766DF690F8313115240"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-SideStrip.cs",
+      "Hash": "CF3CCD955723A9C63D3A3964EB144A969CFF88AAF02EA2A6F38243737532C6EC"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-AppSettings.cs",
+      "Hash": "509802CE0CFC9B391EF7FCC33D6A041D234B1A2C270D2C2822AF2ECA318863F4"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-Appearance.cs",
+      "Hash": "F6ABEA1917FD3D854E009C76F408E1969E3F3706ECEAB2216CD7C36BF223D43A"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-HardwareSensors.cs",
+      "Hash": "D5B34A7C6B401AA654312490736A4918DF0115E34C25EB2F29C81E923CDB839C"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-SettingsForm-A.cs",
+      "Hash": "694AB3BA1E36EB07B6C89F1265951A6A864345B34415A40D515043D4F4035AEE"
+    },
+    {
+      "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\verification\\v0.2\\ui-performance-SettingsForm-B.cs",
+      "Hash": "06E2A11DE394344A9F6DD2768F3B08F1117D43398AD36C3C49118D5D436C2F8F"
+    }
+  ],
+  "Settings": {
+    "Theme": "Dark",
+    "MonitorId": "\\\\.\\DISPLAY2",
+    "GpuId": "/gpu-amd/0",
+    "IntervalMs": 2000,
+    "ShowCpu": true,
+    "ShowGpu": true,
+    "ShowMemory": true,
+    "ShowNetwork": false,
+    "ShowTemperature": true,
+    "ShowCharts": true
+  }
+}

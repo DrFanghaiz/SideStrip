@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using LibreHardwareMonitor.Hardware;
+
+internal sealed class SensorReading
+{
+    public string Id, Name, Group, HardwareName, HardwareId, SensorType, Unit, Status;
+    public float? Value;
+}
+
+internal sealed class HardwareReading
+{
+    public float? CpuTemperature, GpuLoad, GpuTemperature;
+    public string CpuTemperatureStatus, GpuStatus, ActiveGpuId, ActiveGpuName;
+    public string[] GpuIds, GpuNames;
+    public SensorReading[] Sensors;
+    public string[] EnabledGroups;
+}
+
+// Construct, read and dispose on the same worker thread. No control APIs are used.
+internal sealed class HardwareSensors : IDisposable
+{
+    public static readonly string[] AllGroups =
+        { "CPU", "GPU", "Memory", "Storage", "Network", "Motherboard", "Cooler", "PSU", "Battery", "PowerMonitor" };
+    private readonly Computer computer = new Computer();
+    private readonly string requestedGpuId;
+    private HashSet<string> groups = new HashSet<string>(StringComparer.Ordinal);
+    private bool opened;
+
+    public HardwareSensors(bool cpuTemperature, bool gpu, string requestedGpuId)
+    {
+        this.requestedGpuId = requestedGpuId;
+        Configure((cpuTemperature ? new[] { "CPU" } : new string[0])
+            .Concat(gpu ? new[] { "GPU" } : new string[0]).ToArray());
+    }
+
+    // Changing enabled groups does not reopen Computer or create a sampling thread.
+    public void Configure(string[] enabledGroups)
+    {
+        var desired = new HashSet<string>(enabledGroups, StringComparer.Ordinal);
+        if (groups.SetEquals(desired)) return;
+        bool gpu = desired.Contains("GPU");
+        // Close Intel GPUs before closing their CPU discovery dependency.
+        if (!gpu) computer.IsGpuEnabled = false;
+        computer.IsCpuEnabled = desired.Contains("CPU") || gpu;
+        computer.IsGpuEnabled = gpu;
+        computer.IsMemoryEnabled = desired.Contains("Memory");
+        computer.IsStorageEnabled = desired.Contains("Storage");
+        computer.IsNetworkEnabled = desired.Contains("Network");
+        computer.IsMotherboardEnabled = desired.Contains("Motherboard");
+        computer.IsControllerEnabled = desired.Contains("Cooler");
+        computer.IsPsuEnabled = desired.Contains("PSU");
+        computer.IsBatteryEnabled = desired.Contains("Battery");
+        computer.IsPowerMonitorEnabled = desired.Contains("PowerMonitor");
+        if (!opened && desired.Count != 0)
+        {
+            computer.Open();
+            opened = true;
+        }
+        groups = desired;
+        foreach (var hardware in computer.Hardware) DisableHistory(hardware);
+    }
+
+    // Explicit catalogue refresh only. Restore the selected groups after discovery.
+    public HardwareReading Discover()
+    {
+        string[] previous = groups.ToArray();
+        try
+        {
+            Configure(AllGroups);
+            return Read();
+        }
+        finally { Configure(previous); }
+    }
+
+    public HardwareReading Read()
+    {
+        var reading = new HardwareReading
+        {
+            CpuTemperatureStatus = "已关闭",
+            GpuStatus = "已关闭",
+            GpuIds = new string[0],
+            GpuNames = new string[0],
+            Sensors = new SensorReading[0],
+            EnabledGroups = AllGroups.Where(groups.Contains).ToArray()
+        };
+        if (!opened || groups.Count == 0) return reading;
+        var hardware = computer.Hardware;
+        var sensors = new List<SensorReading>();
+        foreach (var item in hardware)
+        {
+            // GPU discovery enables the CPU group, but unselected CPU is not sampled.
+            if (groups.Contains(GroupFor(item.HardwareType))) ReadHardware(item, sensors);
+        }
+        reading.Sensors = sensors.ToArray();
+
+        if (groups.Contains("CPU"))
+        {
+            int readableCpus = 0;
+            foreach (var cpu in hardware.Where(h => h.HardwareType == HardwareType.Cpu))
+            {
+                var temperature = FindSensor(cpu, SensorType.Temperature,
+                    "CPU Package", "Package", "Core (Tctl/Tdie)", "Core (Tdie)", "Core (Tctl)", "Core Max");
+                if (temperature == null) continue;
+                readableCpus++;
+                if (!reading.CpuTemperature.HasValue || temperature.Value.Value > reading.CpuTemperature.Value)
+                {
+                    reading.CpuTemperature = temperature.Value;
+                    reading.CpuTemperatureStatus = temperature.Name;
+                }
+            }
+            if (readableCpus > 1) reading.CpuTemperatureStatus += "（多颗 CPU 取最高）";
+            if (!reading.CpuTemperature.HasValue)
+                reading.CpuTemperatureStatus = LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled
+                    ? "CPU 温度不可读；PawnIO 已安装，当前会话未提供有效温度"
+                    : "CPU 温度不可读；未检测到 PawnIO";
+        }
+
+        if (!groups.Contains("GPU")) return reading;
+        var gpus = hardware.Where(h => h.HardwareType == HardwareType.GpuAmd ||
+            h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuIntel).ToArray();
+        reading.GpuIds = gpus.Select(h => h.Identifier.ToString()).ToArray();
+        reading.GpuNames = gpus.Select(h => h.Name).ToArray();
+
+        // Empty selection means the first GPU enumerated by LHM, not a multi-GPU sum.
+        // An explicit selection never silently switches to another GPU.
+        var active = string.IsNullOrEmpty(requestedGpuId) ? gpus.FirstOrDefault()
+            : gpus.FirstOrDefault(h => h.Identifier.ToString() == requestedGpuId);
+        if (active == null)
+        {
+            reading.GpuStatus = string.IsNullOrEmpty(requestedGpuId) ? "未检测到可读取的 GPU" : "所选 GPU 当前不可用";
+            return reading;
+        }
+
+        reading.ActiveGpuId = active.Identifier.ToString();
+        reading.ActiveGpuName = active.Name;
+        var coreLoad = FindSensor(active, SensorType.Load, "GPU Core");
+        string loadStatus;
+        if (coreLoad != null)
+        {
+            reading.GpuLoad = coreLoad.Value;
+            loadStatus = "GPU Core 负载";
+        }
+        else
+        {
+            // Intel iGPUs can expose only D3D engine loads. Use the busiest engine,
+            // explicitly labelled; memory/PCIe loads and multiple GPUs are never summed.
+            var engine = active.Sensors.Where(s => s.SensorType == SensorType.Load &&
+                s.Name.StartsWith("D3D ", StringComparison.Ordinal) && HasReading(s))
+                .OrderByDescending(s => s.Value.Value).FirstOrDefault();
+            reading.GpuLoad = engine == null ? (float?)null : engine.Value;
+            loadStatus = engine == null ? "负载不可读" : "D3D 最忙引擎负载（" + engine.Name + "）";
+        }
+        var coreTemperature = FindSensor(active, SensorType.Temperature, "GPU Core");
+        reading.GpuTemperature = coreTemperature == null ? (float?)null : coreTemperature.Value;
+        reading.GpuStatus = loadStatus + "；" + (coreTemperature == null ? "核心温度不可读" : "GPU Core 温度");
+        return reading;
+    }
+
+    private static void DisableHistory(IHardware hardware)
+    {
+        foreach (var sensor in hardware.Sensors) sensor.ValuesTimeWindow = TimeSpan.Zero;
+        foreach (var child in hardware.SubHardware) DisableHistory(child);
+    }
+
+    private static void ReadHardware(IHardware hardware, List<SensorReading> readings)
+    {
+        hardware.Update();
+        foreach (var sensor in hardware.Sensors)
+        {
+            // Includes sensors first exposed by this Update. Zero clears LHM's own
+            // default one-day history and prevents future history accumulation.
+            sensor.ValuesTimeWindow = TimeSpan.Zero;
+            bool driverFps = hardware.HardwareType == HardwareType.GpuAmd &&
+                sensor.SensorType == SensorType.Factor && sensor.Name == "Fullscreen FPS";
+            // AMD initializes this counter to -1 before its first successful read.
+            bool readable = HasReading(sensor) && (!driverFps || sensor.Value.Value >= 0);
+            string status = readable ? "可读" : "当前不可读";
+            if (driverFps) status += "：AMD 驱动全屏计数；0 可能表示未统计，非通用窗口/游戏 FPS";
+            readings.Add(new SensorReading
+            {
+                Id = sensor.Identifier.ToString(), Name = sensor.Name,
+                Group = GroupFor(hardware.HardwareType),
+                HardwareName = hardware.Name, HardwareId = hardware.Identifier.ToString(),
+                SensorType = sensor.SensorType.ToString(), Unit = driverFps ? "FPS" : UnitFor(sensor.SensorType),
+                Value = readable ? sensor.Value : null,
+                Status = status
+            });
+        }
+        foreach (var child in hardware.SubHardware) ReadHardware(child, readings);
+    }
+
+    private static string GroupFor(HardwareType type)
+    {
+        switch (type)
+        {
+            case HardwareType.Cpu: return "CPU";
+            case HardwareType.GpuAmd:
+            case HardwareType.GpuIntel:
+            case HardwareType.GpuNvidia: return "GPU";
+            case HardwareType.Memory: return "Memory";
+            case HardwareType.Storage: return "Storage";
+            case HardwareType.Network: return "Network";
+            case HardwareType.Motherboard:
+            case HardwareType.SuperIO:
+            case HardwareType.EmbeddedController: return "Motherboard";
+            case HardwareType.Cooler: return "Cooler";
+            case HardwareType.Psu: return "PSU";
+            case HardwareType.Battery: return "Battery";
+            case HardwareType.PowerMonitor: return "PowerMonitor";
+            default: throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    private static string UnitFor(SensorType type)
+    {
+        switch (type)
+        {
+            case SensorType.Voltage: return "V";
+            case SensorType.Current: return "A";
+            case SensorType.Power: return "W";
+            case SensorType.Clock: return "MHz";
+            case SensorType.Temperature: return "°C";
+            case SensorType.Load:
+            case SensorType.Control:
+            case SensorType.Level:
+            case SensorType.Humidity: return "%";
+            case SensorType.Frequency: return "Hz";
+            case SensorType.Fan: return "RPM";
+            case SensorType.Flow: return "L/h";
+            case SensorType.Factor: return "";
+            case SensorType.Data: return "GiB";
+            case SensorType.SmallData: return "MiB";
+            case SensorType.Throughput: return "B/s";
+            case SensorType.TimeSpan: return "s";
+            case SensorType.Timing: return "ns";
+            case SensorType.Energy: return "mWh";
+            case SensorType.Noise: return "dBA";
+            case SensorType.Conductivity: return "µS/cm";
+            default: throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    private static ISensor FindSensor(IHardware hardware, SensorType type, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            var sensor = hardware.Sensors.FirstOrDefault(s => s.SensorType == type && s.Name == name && HasReading(s));
+            if (sensor != null) return sensor;
+        }
+        return null;
+    }
+
+    private static bool HasReading(ISensor sensor)
+    {
+        return sensor.Value.HasValue && !float.IsNaN(sensor.Value.Value) && !float.IsInfinity(sensor.Value.Value);
+    }
+
+    public void Dispose()
+    {
+        if (opened) computer.Close();
+    }
+}

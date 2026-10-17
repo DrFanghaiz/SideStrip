@@ -1,0 +1,42 @@
+{
+  "Timestamp": "2026-10-14T23:21:29.3568262+08:00",
+  "DirectPassed": 39.0,
+  "EvidencePassed": 8,
+  "Failed": 0.0,
+  "Skipped": 0,
+  "Checks": [
+    {
+      "Name": "最终源码和二进制匹配",
+      "Passed": true
+    },
+    {
+      "Name": "39项定向检查",
+      "Passed": true
+    },
+    {
+      "Name": "普通启动自动获得管理员令牌",
+      "Passed": true
+    },
+    {
+      "Name": "用户配置逐字节保持",
+      "Passed": true
+    },
+    {
+      "Name": "真实设置窗口为760乘720DIP",
+      "Passed": true
+    },
+    {
+      "Name": "8项横条停靠96px且持续可见",
+      "Passed": true
+    },
+    {
+      "Name": "旧实例退出释放工作区",
+      "Passed": true
+    },
+    {
+      "Name": "设置打开状态资源抽样完整",
+      "Passed": true
+    }
+  ],
+  "Scope": "核对本轮保存证据；不会重新操作桌面或请求UAC。"
+}

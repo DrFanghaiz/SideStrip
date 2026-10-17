@@ -1,0 +1,1433 @@
+{
+  "sha": "169e90a2ccaa68ca29d0b549d10c6c59634c1b49",
+  "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/169e90a2ccaa68ca29d0b549d10c6c59634c1b49",
+  "tree": [
+    {
+      "path": "LiteMonitor.Updater",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f24ee79249a1e6978f794210ac6a75f08c0d0582",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/f24ee79249a1e6978f794210ac6a75f08c0d0582"
+    },
+    {
+      "path": "LiteMonitor.Updater/LiteMonitor.Updater.csproj",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e52b78f873d4491f081e64481c308deb8ca36b80",
+      "size": 1151,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e52b78f873d4491f081e64481c308deb8ca36b80"
+    },
+    {
+      "path": "LiteMonitor.Updater/Program.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ba276e0b6f3b69791480d298023e188ffa741d7e",
+      "size": 11688,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ba276e0b6f3b69791480d298023e188ffa741d7e"
+    },
+    {
+      "path": "LiteMonitor.csproj",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c295cc7c0cfbfd51f4fd46cc3a23bce73074b954",
+      "size": 2853,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/c295cc7c0cfbfd51f4fd46cc3a23bce73074b954"
+    },
+    {
+      "path": "LiteMonitor.sln",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ac6a84fbbc6877ff66326f8002fd7ab8f67dc77a",
+      "size": 1605,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ac6a84fbbc6877ff66326f8002fd7ab8f67dc77a"
+    },
+    {
+      "path": "Properties",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0061502466be2f7f6e2fefd58444be9f82a3feb8",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/0061502466be2f7f6e2fefd58444be9f82a3feb8"
+    },
+    {
+      "path": "Properties/Resources.Designer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6fb218d774ed9deadc7fc79883dda61a22ba9611",
+      "size": 5775,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6fb218d774ed9deadc7fc79883dda61a22ba9611"
+    },
+    {
+      "path": "Properties/Resources.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4f6397db0621d3e10776961d8c48ac953734bdcd",
+      "size": 8110,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/4f6397db0621d3e10776961d8c48ac953734bdcd"
+    },
+    {
+      "path": "README.en.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d879ecea3aac11e3e01d1472a8e3aa1a4b5cc842",
+      "size": 7267,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d879ecea3aac11e3e01d1472a8e3aa1a4b5cc842"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "47578ee76978ed500d788acfd5a8528ea552c5ff",
+      "size": 8151,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/47578ee76978ed500d788acfd5a8528ea552c5ff"
+    },
+    {
+      "path": "app.manifest",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9aca4d7d695b04ca757b1d82d506a61bb0aaba7d",
+      "size": 3244,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/9aca4d7d695b04ca757b1d82d506a61bb0aaba7d"
+    },
+    {
+      "path": "resources",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "b030fde728496d2e82a7525fd3fb9c107956d956",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/b030fde728496d2e82a7525fd3fb9c107956d956"
+    },
+    {
+      "path": "resources/LiteMonitor.Updater.exe",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b027c5b6ccac26a0e52288d9dc01e84467773ae2",
+      "size": 165996,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b027c5b6ccac26a0e52288d9dc01e84467773ae2"
+    },
+    {
+      "path": "resources/assets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9b6fdf3c60ad33251f1cbe046450b18e9f1f167e",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/9b6fdf3c60ad33251f1cbe046450b18e9f1f167e"
+    },
+    {
+      "path": "resources/assets/CleanMem.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1a24aaf00ad416c34ddebb81e76062a90d3eb0c5",
+      "size": 844,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1a24aaf00ad416c34ddebb81e76062a90d3eb0c5"
+    },
+    {
+      "path": "resources/assets/HardwareInfo.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "052c2576d2015858aea25ce7d013e10c60e49505",
+      "size": 451,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/052c2576d2015858aea25ce7d013e10c60e49505"
+    },
+    {
+      "path": "resources/assets/LiteMonitorFPS.exe",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6c1e155095b1534e26d28bc2778fa280b0d3a558",
+      "size": 377856,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6c1e155095b1534e26d28bc2778fa280b0d3a558"
+    },
+    {
+      "path": "resources/assets/MonitorHistory.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "116a938be186ade0ad8f7b06ae7a30476cf2565d",
+      "size": 710,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/116a938be186ade0ad8f7b06ae7a30476cf2565d"
+    },
+    {
+      "path": "resources/assets/PawnIO_setup.exe",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5c3cfb29b98c44ed2886d5c2653ca45dec7a3fcd",
+      "size": 3410960,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5c3cfb29b98c44ed2886d5c2653ca45dec7a3fcd"
+    },
+    {
+      "path": "resources/assets/Settings.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "05fc39d8ebf5bf60b9372caa7dc18f4bbed965ba",
+      "size": 868,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/05fc39d8ebf5bf60b9372caa7dc18f4bbed965ba"
+    },
+    {
+      "path": "resources/assets/ThemeIcon.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5284a8cf264639ddccffc30cfecb35617f2569c7",
+      "size": 944,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5284a8cf264639ddccffc30cfecb35617f2569c7"
+    },
+    {
+      "path": "resources/assets/Traffic.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37c88b75b93509295f6f504057a749005ed4fcf4",
+      "size": 870,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/37c88b75b93509295f6f504057a749005ed4fcf4"
+    },
+    {
+      "path": "resources/assets/app.ico",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3fa722af589ad10c6bc6132e4fdbb0eec41ccfe3",
+      "size": 31971,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3fa722af589ad10c6bc6132e4fdbb0eec41ccfe3"
+    },
+    {
+      "path": "resources/assets/driver.zip",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0cb85c9df89b050c49bbdfb6428ef03b8c436cb7",
+      "size": 3275802,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/0cb85c9df89b050c49bbdfb6428ef03b8c436cb7"
+    },
+    {
+      "path": "resources/assets/networkTest.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "89ee52fcbedd07e2909c72fcc881743c8db1da1a",
+      "size": 847,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/89ee52fcbedd07e2909c72fcc881743c8db1da1a"
+    },
+    {
+      "path": "resources/lang",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0adfd97377a45c448b4592f97aa92e7ec0cc3127",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/0adfd97377a45c448b4592f97aa92e7ec0cc3127"
+    },
+    {
+      "path": "resources/lang/de.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "db0260c1d2f005addde5f5c2374632d6fbac62b9",
+      "size": 7567,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/db0260c1d2f005addde5f5c2374632d6fbac62b9"
+    },
+    {
+      "path": "resources/lang/en.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8e09e56507ee93f36c5ccb389837559f20d253a8",
+      "size": 7566,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/8e09e56507ee93f36c5ccb389837559f20d253a8"
+    },
+    {
+      "path": "resources/lang/es.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b8f3c5ca4b4289b207d9ceff1b699ba573745b23",
+      "size": 7542,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b8f3c5ca4b4289b207d9ceff1b699ba573745b23"
+    },
+    {
+      "path": "resources/lang/fr.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2a619f92aa0d2168077be61a51880248d871f5ee",
+      "size": 7563,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2a619f92aa0d2168077be61a51880248d871f5ee"
+    },
+    {
+      "path": "resources/lang/ja.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "00c6225333bce423887074c5f46a3672d8ae863f",
+      "size": 8777,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/00c6225333bce423887074c5f46a3672d8ae863f"
+    },
+    {
+      "path": "resources/lang/ko.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6177e14faffc35f7a416aca63839a002f88c4643",
+      "size": 8364,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6177e14faffc35f7a416aca63839a002f88c4643"
+    },
+    {
+      "path": "resources/lang/ru.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "470dc418f73788f5da858af1140f89773dd88be7",
+      "size": 9051,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/470dc418f73788f5da858af1140f89773dd88be7"
+    },
+    {
+      "path": "resources/lang/zh-tw.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2c40f29c703da3641c02afdab5b66537190a7bda",
+      "size": 9038,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2c40f29c703da3641c02afdab5b66537190a7bda"
+    },
+    {
+      "path": "resources/lang/zh.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "769bb7d89d4ce1540ae6262ab278e4ebefe3b1e6",
+      "size": 9091,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/769bb7d89d4ce1540ae6262ab278e4ebefe3b1e6"
+    },
+    {
+      "path": "resources/plugins",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4996386511a44c5009d2a660bd5f9d3b284ed8f1",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/4996386511a44c5009d2a660bd5f9d3b284ed8f1"
+    },
+    {
+      "path": "resources/plugins/Bilibili.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "30fd8017ec183cb19d17b5715de543606fd6cedf",
+      "size": 930,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/30fd8017ec183cb19d17b5715de543606fd6cedf"
+    },
+    {
+      "path": "resources/plugins/Crypto.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e64be2e33e6ed5f7f6e6715eada603425ea19eca",
+      "size": 2551,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e64be2e33e6ed5f7f6e6715eada603425ea19eca"
+    },
+    {
+      "path": "resources/plugins/Exchange.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "503d96122f4f357a26185c9553970032e6ca1ed1",
+      "size": 1262,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/503d96122f4f357a26185c9553970032e6ca1ed1"
+    },
+    {
+      "path": "resources/plugins/GitHub.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0e703889d950f85cd95df824f8589ebc2a54efeb",
+      "size": 2280,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/0e703889d950f85cd95df824f8589ebc2a54efeb"
+    },
+    {
+      "path": "resources/plugins/Hitokoto.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4fb9cc893d006ce345dcdc7fba5af199e4628840",
+      "size": 1348,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/4fb9cc893d006ce345dcdc7fba5af199e4628840"
+    },
+    {
+      "path": "resources/plugins/Holiday.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34b7d4c1e8dff17c3acc05c0dcb073e26f3a1c5d",
+      "size": 780,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/34b7d4c1e8dff17c3acc05c0dcb073e26f3a1c5d"
+    },
+    {
+      "path": "resources/plugins/PLUGIN_DEV_GUIDE.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cbcc349db7b3a9b5b75ff86cb1274ec13fe3c22b",
+      "size": 13261,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/cbcc349db7b3a9b5b75ff86cb1274ec13fe3c22b"
+    },
+    {
+      "path": "resources/plugins/ProxyLatency.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "38226d8e74dcb6913157cf0b6ed229044f1272a9",
+      "size": 1530,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/38226d8e74dcb6913157cf0b6ed229044f1272a9"
+    },
+    {
+      "path": "resources/plugins/PublicIP.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d18e29925eb5c501d2633a7da066a0db8791e63",
+      "size": 647,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1d18e29925eb5c501d2633a7da066a0db8791e63"
+    },
+    {
+      "path": "resources/plugins/Stock.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "51b704347d770e28f3c092c2ee6c38c11c0ed52f",
+      "size": 3683,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/51b704347d770e28f3c092c2ee6c38c11c0ed52f"
+    },
+    {
+      "path": "resources/plugins/UniversalAPI.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7e48702563b461e89413fb0d5ae406daceb71976",
+      "size": 1651,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/7e48702563b461e89413fb0d5ae406daceb71976"
+    },
+    {
+      "path": "resources/plugins/Weather.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7aa44d39bd5849d7571e3e792da3786d1bb4ee91",
+      "size": 6568,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/7aa44d39bd5849d7571e3e792da3786d1bb4ee91"
+    },
+    {
+      "path": "resources/plugins/WeiboHot.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d5cd19d9c87a338dc0ffecd5512e0ba75350144",
+      "size": 1556,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1d5cd19d9c87a338dc0ffecd5512e0ba75350144"
+    },
+    {
+      "path": "resources/screenshots",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fffdedaf1787cacb242ec9b474cebb1fa8721bba",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/fffdedaf1787cacb242ec9b474cebb1fa8721bba"
+    },
+    {
+      "path": "resources/screenshots/logo.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "63ace0d1a1e1e6db788856239c7cfd0f03d3f299",
+      "size": 27879,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/63ace0d1a1e1e6db788856239c7cfd0f03d3f299"
+    },
+    {
+      "path": "resources/screenshots/overview.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9b8db3a990b5dd7cbef65c6c1b5f7d089d41d3bf",
+      "size": 413758,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/9b8db3a990b5dd7cbef65c6c1b5f7d089d41d3bf"
+    },
+    {
+      "path": "resources/screenshots/overview1.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b72adf6c2f752638312afa5c46798f8ebc21758",
+      "size": 15789,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5b72adf6c2f752638312afa5c46798f8ebc21758"
+    },
+    {
+      "path": "resources/screenshots/overview2.jpg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d2e90489431c449f8018dc88be79ee4b26fc2de0",
+      "size": 143560,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d2e90489431c449f8018dc88be79ee4b26fc2de0"
+    },
+    {
+      "path": "resources/screenshots/overview3.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f47bc685e9bd195559ffc24b17ac6f200a751358",
+      "size": 339128,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/f47bc685e9bd195559ffc24b17ac6f200a751358"
+    },
+    {
+      "path": "resources/screenshots/overview4.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dbc8f59a0299c592fa5b6732c615a43504a0dab9",
+      "size": 31220,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/dbc8f59a0299c592fa5b6732c615a43504a0dab9"
+    },
+    {
+      "path": "resources/screenshots/overview5.jpg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "771fa9656ab36f1d4a7546a2ab6a186f39e5345e",
+      "size": 38855,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/771fa9656ab36f1d4a7546a2ab6a186f39e5345e"
+    },
+    {
+      "path": "resources/screenshots/overview7.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "426696b2809e79ad85b62c2f78a3abc18839f685",
+      "size": 52315,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/426696b2809e79ad85b62c2f78a3abc18839f685"
+    },
+    {
+      "path": "resources/screenshots/overview8.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cd6854734097f3c8c6d133682c4774672c8a4c95",
+      "size": 38936,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/cd6854734097f3c8c6d133682c4774672c8a4c95"
+    },
+    {
+      "path": "resources/screenshots/overview9.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cdc1e09ecf27fa9c28d538699fcc2fb5b2e4cb15",
+      "size": 77103,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/cdc1e09ecf27fa9c28d538699fcc2fb5b2e4cb15"
+    },
+    {
+      "path": "resources/screenshots/web.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d55b0119050e992fd55929cc5b6ba7664e4c8205",
+      "size": 142686,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d55b0119050e992fd55929cc5b6ba7664e4c8205"
+    },
+    {
+      "path": "resources/themes",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "37c535d3f9bef96d7356250ea9e9cf0b9d586312",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/37c535d3f9bef96d7356250ea9e9cf0b9d586312"
+    },
+    {
+      "path": "resources/themes/AuroraDream_Purple.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3d7aeac4734048d5ea7c6f63aa60541b727c7800",
+      "size": 917,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3d7aeac4734048d5ea7c6f63aa60541b727c7800"
+    },
+    {
+      "path": "resources/themes/CyberBlue_Neon.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d171364b020fc2e331bea46807b95de7d134b8c1",
+      "size": 912,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d171364b020fc2e331bea46807b95de7d134b8c1"
+    },
+    {
+      "path": "resources/themes/DarkFlat_Classic.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d009117909205f4e3a81a1e5ee6b45be2b0e845",
+      "size": 823,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6d009117909205f4e3a81a1e5ee6b45be2b0e845"
+    },
+    {
+      "path": "resources/themes/DarkNeo_Modern.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "832a92d96d8dca19b74b47118cf4abf209d1059d",
+      "size": 823,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/832a92d96d8dca19b74b47118cf4abf209d1059d"
+    },
+    {
+      "path": "resources/themes/DeepOcean_Blue.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1cb2a2b785217975589a21dbb0e67d3261c3b95",
+      "size": 907,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e1cb2a2b785217975589a21dbb0e67d3261c3b95"
+    },
+    {
+      "path": "resources/themes/Dracula_Vampire.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ac9c1e468ab35d16884fd64b2dfc3517178778b",
+      "size": 907,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2ac9c1e468ab35d16884fd64b2dfc3517178778b"
+    },
+    {
+      "path": "resources/themes/LightPure_Elegant.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3b44ca01551b9b0350632cf737e461b99d16f549",
+      "size": 910,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3b44ca01551b9b0350632cf737e461b99d16f549"
+    },
+    {
+      "path": "resources/themes/MatrixGreen_Terminal.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c161f7cfab848912f741b19ee033ac0f693d11a8",
+      "size": 919,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/c161f7cfab848912f741b19ee033ac0f693d11a8"
+    },
+    {
+      "path": "resources/themes/Monokai_Pro.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "764f6260b99c42234ca3fdb0048720c55853a195",
+      "size": 904,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/764f6260b99c42234ca3fdb0048720c55853a195"
+    },
+    {
+      "path": "resources/themes/SolarAmber_Warm.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "31f4b4dbcc4704de3241f4bf78b70e5040b5e352",
+      "size": 817,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/31f4b4dbcc4704de3241f4bf78b70e5040b5e352"
+    },
+    {
+      "path": "resources/version.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d14337eacda609690102781954ab09cb369e14f9",
+      "size": 374,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d14337eacda609690102781954ab09cb369e14f9"
+    },
+    {
+      "path": "src",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "b88b7b4c6949360a2f7c35166bf7bbe83acb46ad",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/b88b7b4c6949360a2f7c35166bf7bbe83acb46ad"
+    },
+    {
+      "path": "src/Core",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "295482b54c07925f5c291cd8ca8cd2fad5a3fd51",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/295482b54c07925f5c291cd8ca8cd2fad5a3fd51"
+    },
+    {
+      "path": "src/Core/Actions",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7d0b497a619dc0fcac33a183e9cbc3d0ae4a1fe1",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/7d0b497a619dc0fcac33a183e9cbc3d0ae4a1fe1"
+    },
+    {
+      "path": "src/Core/Actions/AppActions.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ae7769bd8521aeb6ccd83ee7051715e35286aad0",
+      "size": 11127,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ae7769bd8521aeb6ccd83ee7051715e35286aad0"
+    },
+    {
+      "path": "src/Core/Actions/SettingsChanger.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dcde59379e8a9a0be7bf9871bf83688f22a4796f",
+      "size": 7610,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/dcde59379e8a9a0be7bf9871bf83688f22a4796f"
+    },
+    {
+      "path": "src/Core/Actions/WebActions.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "17cf51a520dfe538aea62956ece255fa00536393",
+      "size": 2014,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/17cf51a520dfe538aea62956ece255fa00536393"
+    },
+    {
+      "path": "src/Core/HardwareHistoryLogger.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "25e4b2be4cb06c76a13224a0b64d9b68f6bed67d",
+      "size": 12761,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/25e4b2be4cb06c76a13224a0b64d9b68f6bed67d"
+    },
+    {
+      "path": "src/Core/LanguageManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7aec333d8df85f703ce3e91756d545b25984e397",
+      "size": 4005,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/7aec333d8df85f703ce3e91756d545b25984e397"
+    },
+    {
+      "path": "src/Core/MetricItem.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e172609bb4ce52748432768f1a904c2fa73b14bb",
+      "size": 10335,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e172609bb4ce52748432768f1a904c2fa73b14bb"
+    },
+    {
+      "path": "src/Core/MetricLabelResolver.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da055c409f2212aa6b91d6cec9493546bf737f46",
+      "size": 2678,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/da055c409f2212aa6b91d6cec9493546bf737f46"
+    },
+    {
+      "path": "src/Core/MetricUtils.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "08a09a3ccc8fb62da22493d1bf0d93f10f06061c",
+      "size": 20244,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/08a09a3ccc8fb62da22493d1bf0d93f10f06061c"
+    },
+    {
+      "path": "src/Core/NetworkSpeedTester.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ba72cca57d123794de85d4e978fc7a634599813",
+      "size": 21284,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2ba72cca57d123794de85d4e978fc7a634599813"
+    },
+    {
+      "path": "src/Core/Settings.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1f3ae0ef4b1a4925e376624fd86c82ff23920640",
+      "size": 17591,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1f3ae0ef4b1a4925e376624fd86c82ff23920640"
+    },
+    {
+      "path": "src/Core/SettingsHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b2c160c081da6ec062ab2e76650b4b4171d16508",
+      "size": 22383,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b2c160c081da6ec062ab2e76650b4b4171d16508"
+    },
+    {
+      "path": "src/Core/ThemeManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c922e604d80a4ef1ec6c4e92e7f1a2ad1f4163e0",
+      "size": 14073,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/c922e604d80a4ef1ec6c4e92e7f1a2ad1f4163e0"
+    },
+    {
+      "path": "src/Core/TrafficLogger.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5322a750d50bae1bba6ac26b855807206ccc3666",
+      "size": 6860,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5322a750d50bae1bba6ac26b855807206ccc3666"
+    },
+    {
+      "path": "src/Core/UIUtils.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8e3f885a9a1fb00bad28b0bf503321d4900695d3",
+      "size": 8395,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/8e3f885a9a1fb00bad28b0bf503321d4900695d3"
+    },
+    {
+      "path": "src/Plugins",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "a26d8aaa747a8ee436eb9f938c5e999e5c5a7b43",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/a26d8aaa747a8ee436eb9f938c5e999e5c5a7b43"
+    },
+    {
+      "path": "src/Plugins/Native",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "83d38ff609a8291f4d9c68489d48526e05c3192e",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/83d38ff609a8291f4d9c68489d48526e05c3192e"
+    },
+    {
+      "path": "src/Plugins/Native/CityCodeResolver.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5ffde71939dbc38feabd1fb765654515a2e0878b",
+      "size": 7413,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5ffde71939dbc38feabd1fb765654515a2e0878b"
+    },
+    {
+      "path": "src/Plugins/Native/CryptoNative.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "43ceaf682ab2d474241d4757c52ecd515b61fb73",
+      "size": 15256,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/43ceaf682ab2d474241d4757c52ecd515b61fb73"
+    },
+    {
+      "path": "src/Plugins/PluginConstants.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ae080ec8f45bea18997a3d191a7acb21d7792668",
+      "size": 1280,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ae080ec8f45bea18997a3d191a7acb21d7792668"
+    },
+    {
+      "path": "src/Plugins/PluginExecutor.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a6c57c03bc0aa57c5aba219c6be0025571728961",
+      "size": 33728,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/a6c57c03bc0aa57c5aba219c6be0025571728961"
+    },
+    {
+      "path": "src/Plugins/PluginManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5692370cd5e6e50fbc2b8402e5da9706bd11880c",
+      "size": 17233,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5692370cd5e6e50fbc2b8402e5da9706bd11880c"
+    },
+    {
+      "path": "src/Plugins/PluginModels.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3e59c0fb26113a4961cdbc7ccc47421357cb016",
+      "size": 7497,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/f3e59c0fb26113a4961cdbc7ccc47421357cb016"
+    },
+    {
+      "path": "src/Plugins/PluginMonitorSyncService.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3fa8d10ba0b9bfffe7d931cf6bf931af44c91e5",
+      "size": 13319,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b3fa8d10ba0b9bfffe7d931cf6bf931af44c91e5"
+    },
+    {
+      "path": "src/Plugins/PluginProcessor.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7489500bae7ee30aed8fdcb57f68345869353d54",
+      "size": 9892,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/7489500bae7ee30aed8fdcb57f68345869353d54"
+    },
+    {
+      "path": "src/System",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "99b4c96dae41572254bce361b6c7e43219272cde",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/99b4c96dae41572254bce361b6c7e43219272cde"
+    },
+    {
+      "path": "src/System/AutoStart.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "80889d69c26aad01af772144630ac4529bc9cbb0",
+      "size": 9305,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/80889d69c26aad01af772144630ac4529bc9cbb0"
+    },
+    {
+      "path": "src/System/HardwareMonitor.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fced4b00d0a8c9f0c1099a3413b647d37691b447",
+      "size": 27340,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/fced4b00d0a8c9f0c1099a3413b647d37691b447"
+    },
+    {
+      "path": "src/System/HardwareServices",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f302443e5b9547036a91ec2d8639baca7e74557d",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/f302443e5b9547036a91ec2d8639baca7e74557d"
+    },
+    {
+      "path": "src/System/HardwareServices/BatteryService.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "64b258f8d5f624770c65f53b51b66fbbe386240e",
+      "size": 3054,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/64b258f8d5f624770c65f53b51b66fbbe386240e"
+    },
+    {
+      "path": "src/System/HardwareServices/ComponentProcessor.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "938c2bb3f1469714c853e9495461d30bf5b2e770",
+      "size": 7247,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/938c2bb3f1469714c853e9495461d30bf5b2e770"
+    },
+    {
+      "path": "src/System/HardwareServices/DiskManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "331bd462199ee314e52690ee7ee2401646563963",
+      "size": 10569,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/331bd462199ee314e52690ee7ee2401646563963"
+    },
+    {
+      "path": "src/System/HardwareServices/DriverInstaller.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e80dae474050a35a9f87b891a06932539efbfdc7",
+      "size": 39363,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e80dae474050a35a9f87b891a06932539efbfdc7"
+    },
+    {
+      "path": "src/System/HardwareServices/FanMapper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5d5c69ff7df151e1d8e5140fb49a6f54cc2e8279",
+      "size": 7526,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/5d5c69ff7df151e1d8e5140fb49a6f54cc2e8279"
+    },
+    {
+      "path": "src/System/HardwareServices/FpsCounter.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "16cae59eb4ca9facf2dd084917657bbb401102c1",
+      "size": 23297,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/16cae59eb4ca9facf2dd084917657bbb401102c1"
+    },
+    {
+      "path": "src/System/HardwareServices/HardwareReadme.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "025cf1d4fc6f31a76f096521aebf28e5c5b6a27d",
+      "size": 5086,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/025cf1d4fc6f31a76f096521aebf28e5c5b6a27d"
+    },
+    {
+      "path": "src/System/HardwareServices/HardwareRules.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "97e2dfedc8db9193f6bc4eaca2587f4dfec1f273",
+      "size": 4016,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/97e2dfedc8db9193f6bc4eaca2587f4dfec1f273"
+    },
+    {
+      "path": "src/System/HardwareServices/HardwareScanner.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eb8ca040ce5ce704961bdce2877c91b2498f97b1",
+      "size": 10243,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/eb8ca040ce5ce704961bdce2877c91b2498f97b1"
+    },
+    {
+      "path": "src/System/HardwareServices/HardwareValueProvider.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ec22f200c55084f90c78cbf7ce83a5d0f14564c9",
+      "size": 24631,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ec22f200c55084f90c78cbf7ce83a5d0f14564c9"
+    },
+    {
+      "path": "src/System/HardwareServices/NetworkManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2122d9d967f05fe708a75246647a7aadde8c7219",
+      "size": 22376,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2122d9d967f05fe708a75246647a7aadde8c7219"
+    },
+    {
+      "path": "src/System/HardwareServices/PerformanceCounterManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f379e6f3f39260be1ae284b7d4921357d8c6801d",
+      "size": 14556,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/f379e6f3f39260be1ae284b7d4921357d8c6801d"
+    },
+    {
+      "path": "src/System/HardwareServices/SensorMap.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "227b66e88b58a2beeb6aaef794e2a89f9e2c6280",
+      "size": 14070,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/227b66e88b58a2beeb6aaef794e2a89f9e2c6280"
+    },
+    {
+      "path": "src/System/HardwareServices/SensorMatcher.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca0c78c6b54c04227e9f5145571fadc0bc9d01fb",
+      "size": 8072,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ca0c78c6b54c04227e9f5145571fadc0bc9d01fb"
+    },
+    {
+      "path": "src/System/HardwareServices/SystemOptimizer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fff8424dc078ef83f225134f3d443863e3e7e6a1",
+      "size": 3370,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/fff8424dc078ef83f225134f3d443863e3e7e6a1"
+    },
+    {
+      "path": "src/System/InfoService",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e3eba1d2082327a5e2b34bc437055cd6a7f4371f",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/e3eba1d2082327a5e2b34bc437055cd6a7f4371f"
+    },
+    {
+      "path": "src/System/InfoService/InfoService.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "85a0bb234747fe9cbb636b6589161fb965f879d8",
+      "size": 12748,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/85a0bb234747fe9cbb636b6589161fb965f879d8"
+    },
+    {
+      "path": "src/System/Program.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "240fdad1ab7b42b8992c8d1b33d48d16ae2be405",
+      "size": 6669,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/240fdad1ab7b42b8992c8d1b33d48d16ae2be405"
+    },
+    {
+      "path": "src/System/UpdateChecker.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a22f806caaefcbe8b5cc97ac4ea914c236fa55d3",
+      "size": 17320,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/a22f806caaefcbe8b5cc97ac4ea914c236fa55d3"
+    },
+    {
+      "path": "src/System/WebServer",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e11dcfa4f7d9c4795f169bb08fe8cacd295673e9",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/e11dcfa4f7d9c4795f169bb08fe8cacd295673e9"
+    },
+    {
+      "path": "src/System/WebServer/LiteWebServer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6f3c5c4553ee12150387ef9b1744602c3ce0a9b8",
+      "size": 10650,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6f3c5c4553ee12150387ef9b1744602c3ce0a9b8"
+    },
+    {
+      "path": "src/System/WebServer/WebPageContent.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "524bfcb21cb8aa9c529c55477626565ef7f85f96",
+      "size": 27716,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/524bfcb21cb8aa9c529c55477626565ef7f85f96"
+    },
+    {
+      "path": "src/System/WebServer/WebSessionManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e574bd61e79237027ca3659a863d47eba1ee197c",
+      "size": 14447,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e574bd61e79237027ca3659a863d47eba1ee197c"
+    },
+    {
+      "path": "src/ThemeEditor",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ea97df7f3826d7e9ce44b5cab5171af30462387b",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/ea97df7f3826d7e9ce44b5cab5171af30462387b"
+    },
+    {
+      "path": "src/ThemeEditor/ThemeEditorForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0a6b65803fdd3585e8fd780857ebc3dbd3c4eeb6",
+      "size": 27645,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/0a6b65803fdd3585e8fd780857ebc3dbd3c4eeb6"
+    },
+    {
+      "path": "src/ThemeEditor/ThemeEditorForm.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1af7de150c99c12dd67a509fe57c10d63e4eeb04",
+      "size": 5698,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1af7de150c99c12dd67a509fe57c10d63e4eeb04"
+    },
+    {
+      "path": "src/ThemeEditor/ThemeFileService.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "940bd0afd0ca1b5fa4c96551bb3b53d060144e2f",
+      "size": 4524,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/940bd0afd0ca1b5fa4c96551bb3b53d060144e2f"
+    },
+    {
+      "path": "src/ThemeEditor/ThemePreviewControl.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2267456db1eaf76a561f912f55b0fa29a35254f4",
+      "size": 9017,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2267456db1eaf76a561f912f55b0fa29a35254f4"
+    },
+    {
+      "path": "src/UI",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e51cddc8cdda734152d4dcedc79c15c28665d7a9",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/e51cddc8cdda734152d4dcedc79c15c28665d7a9"
+    },
+    {
+      "path": "src/UI/AboutForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cff41948260bb2b31fd81b4ecda88283336ab4ea",
+      "size": 7751,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/cff41948260bb2b31fd81b4ecda88283336ab4ea"
+    },
+    {
+      "path": "src/UI/CleanMemoryForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1e6ff94b70a242981394b3bd49d4cc4754062881",
+      "size": 7794,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1e6ff94b70a242981394b3bd49d4cc4754062881"
+    },
+    {
+      "path": "src/UI/Controls",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "afa8e498166250700b61de61ad8d93cbb09a543d",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/afa8e498166250700b61de61ad8d93cbb09a543d"
+    },
+    {
+      "path": "src/UI/Controls/LiteTreeView.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a87e2dc10db9c35ef1362543f0038c20b070c8a3",
+      "size": 13532,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/a87e2dc10db9c35ef1362543f0038c20b070c8a3"
+    },
+    {
+      "path": "src/UI/Controls/LiteUI.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f994db1f3a6b67faafaa10988d345e4ba16f3438",
+      "size": 31260,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/f994db1f3a6b67faafaa10988d345e4ba16f3438"
+    },
+    {
+      "path": "src/UI/Controls/MonitorControls.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3a61044814b797f0f3c62a84fe993cb175d87232",
+      "size": 17441,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3a61044814b797f0f3c62a84fe993cb175d87232"
+    },
+    {
+      "path": "src/UI/Controls/TrendChartControl.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dd8ae057ab3335369a210be123858c212ffef01a",
+      "size": 19506,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/dd8ae057ab3335369a210be123858c212ffef01a"
+    },
+    {
+      "path": "src/UI/HardwareInfoForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "920ab74d60ad991993eaa76310f3068236a30fe1",
+      "size": 15895,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/920ab74d60ad991993eaa76310f3068236a30fe1"
+    },
+    {
+      "path": "src/UI/HardwareTrendForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3eb1fa43b6cf60607f972a5759b9a105cc299027",
+      "size": 24765,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3eb1fa43b6cf60607f972a5759b9a105cc299027"
+    },
+    {
+      "path": "src/UI/Helpers",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e09f181d3fe49a6434a4d74d9609adc012e7fa9b",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/e09f181d3fe49a6434a4d74d9609adc012e7fa9b"
+    },
+    {
+      "path": "src/UI/Helpers/LiteTooltipForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1c7f044a7af10cfcbb1a01936dcc3f5acac39c3a",
+      "size": 12133,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1c7f044a7af10cfcbb1a01936dcc3f5acac39c3a"
+    },
+    {
+      "path": "src/UI/Helpers/MainFormBizHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a443543abe44d587f024f5add84c4670c4dda683",
+      "size": 14919,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/a443543abe44d587f024f5add84c4670c4dda683"
+    },
+    {
+      "path": "src/UI/Helpers/MainFormWinHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "30e0dc49fa16d385b0e623009cee07699cc74f8c",
+      "size": 9027,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/30e0dc49fa16d385b0e623009cee07699cc74f8c"
+    },
+    {
+      "path": "src/UI/Helpers/MenuMonitorHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7fbd3c055885a21d02f063bc35ce00ef20999948",
+      "size": 13663,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/7fbd3c055885a21d02f063bc35ce00ef20999948"
+    },
+    {
+      "path": "src/UI/Helpers/SystemActions.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ad3b2079f7415acfad05740fe1159e8af2ca189a",
+      "size": 9315,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/ad3b2079f7415acfad05740fe1159e8af2ca189a"
+    },
+    {
+      "path": "src/UI/Helpers/TaskbarBizHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b446bf33229a846979fd65b9b73a5837f61e139",
+      "size": 10516,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6b446bf33229a846979fd65b9b73a5837f61e139"
+    },
+    {
+      "path": "src/UI/Helpers/TaskbarStrategyWin10.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e43a733a1eec31272177d7dd3ac6debe11665d97",
+      "size": 11805,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e43a733a1eec31272177d7dd3ac6debe11665d97"
+    },
+    {
+      "path": "src/UI/Helpers/TaskbarStrategyWin11.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e8b119ee57e15b767399ef92df6a902a375a00d",
+      "size": 3089,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/2e8b119ee57e15b767399ef92df6a902a375a00d"
+    },
+    {
+      "path": "src/UI/Helpers/TaskbarTooltipHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6bc98e5b747688cf46f204fa99de5341e14787d1",
+      "size": 12331,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6bc98e5b747688cf46f204fa99de5341e14787d1"
+    },
+    {
+      "path": "src/UI/Helpers/TaskbarWinHelper.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "371fcf5aa212dda96bacb710b659363856590856",
+      "size": 14709,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/371fcf5aa212dda96bacb710b659363856590856"
+    },
+    {
+      "path": "src/UI/HorizontalLayout.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b87200bb6524500780c59df5f3c5e291eacb7e63",
+      "size": 13211,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b87200bb6524500780c59df5f3c5e291eacb7e63"
+    },
+    {
+      "path": "src/UI/HorizontalRenderer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b6ab97ebc4012c6d6f641c5e6c6f4685a1a723d5",
+      "size": 3744,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b6ab97ebc4012c6d6f641c5e6c6f4685a1a723d5"
+    },
+    {
+      "path": "src/UI/MainForm_Transparent.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "010754cbc6dea51d0b21ee46a9d7874925577cbf",
+      "size": 13837,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/010754cbc6dea51d0b21ee46a9d7874925577cbf"
+    },
+    {
+      "path": "src/UI/MainForm_Transparent.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1af7de150c99c12dd67a509fe57c10d63e4eeb04",
+      "size": 5698,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1af7de150c99c12dd67a509fe57c10d63e4eeb04"
+    },
+    {
+      "path": "src/UI/MenuManager.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f54fc989d53c2275acd7a1a8e34f937b4f4e0a89",
+      "size": 26868,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/f54fc989d53c2275acd7a1a8e34f937b4f4e0a89"
+    },
+    {
+      "path": "src/UI/Settings",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fffe3e88ea6bb5d69564c319f3bdfb008f3121a6",
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/trees/fffe3e88ea6bb5d69564c319f3bdfb008f3121a6"
+    },
+    {
+      "path": "src/UI/Settings/MainPanelPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d2fe8f25783721f3b75d484974e57d97703b8211",
+      "size": 10152,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d2fe8f25783721f3b75d484974e57d97703b8211"
+    },
+    {
+      "path": "src/UI/Settings/MonitorPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d1cb9905a4ab23e32c9f0e46174177de6c75cd2e",
+      "size": 23252,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/d1cb9905a4ab23e32c9f0e46174177de6c75cd2e"
+    },
+    {
+      "path": "src/UI/Settings/PluginPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "665e3d815668bec354c94d9b244c6b52ad098414",
+      "size": 21214,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/665e3d815668bec354c94d9b244c6b52ad098414"
+    },
+    {
+      "path": "src/UI/Settings/SETTINGS_README_DEV.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "24d419d7a4f6a4576884bcfdf65ed16c00d62589",
+      "size": 4346,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/24d419d7a4f6a4576884bcfdf65ed16c00d62589"
+    },
+    {
+      "path": "src/UI/Settings/SettingsBase.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3648ad462e576f42996365fe4a70060ff19e8ec4",
+      "size": 3611,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/3648ad462e576f42996365fe4a70060ff19e8ec4"
+    },
+    {
+      "path": "src/UI/Settings/SettingsUIBuilder.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6488c2f1891dab5f27bf0beb7f1b8434caed6edd",
+      "size": 10931,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6488c2f1891dab5f27bf0beb7f1b8434caed6edd"
+    },
+    {
+      "path": "src/UI/Settings/SystemHardwarPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e6a3605c424c8bb61ef125d18d2a1e01ade842ee",
+      "size": 12991,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e6a3605c424c8bb61ef125d18d2a1e01ade842ee"
+    },
+    {
+      "path": "src/UI/Settings/TaskbarPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "60010df1073457e1e3cf78ede7c0820e996ebe15",
+      "size": 13924,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/60010df1073457e1e3cf78ede7c0820e996ebe15"
+    },
+    {
+      "path": "src/UI/Settings/ThresholdPage.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6a47d24bc51d0b530abf72194feb4abbe747d03d",
+      "size": 3285,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/6a47d24bc51d0b530abf72194feb4abbe747d03d"
+    },
+    {
+      "path": "src/UI/SettingsForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "89100113652975b15305cdacaf6181943b43a71b",
+      "size": 10589,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/89100113652975b15305cdacaf6181943b43a71b"
+    },
+    {
+      "path": "src/UI/SpeedTestForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fa6b31a9f159019e972d7d9fab8253ef467d4eed",
+      "size": 25325,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/fa6b31a9f159019e972d7d9fab8253ef467d4eed"
+    },
+    {
+      "path": "src/UI/SpeedTestForm.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1af7de150c99c12dd67a509fe57c10d63e4eeb04",
+      "size": 5698,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1af7de150c99c12dd67a509fe57c10d63e4eeb04"
+    },
+    {
+      "path": "src/UI/TaskbarForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fa3972e890e0e68bd507a88521878fd00874dc06",
+      "size": 9834,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/fa3972e890e0e68bd507a88521878fd00874dc06"
+    },
+    {
+      "path": "src/UI/TaskbarForm.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1af7de150c99c12dd67a509fe57c10d63e4eeb04",
+      "size": 5698,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1af7de150c99c12dd67a509fe57c10d63e4eeb04"
+    },
+    {
+      "path": "src/UI/TaskbarRenderer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "580e5e3749ecd9a42a5241aca196641ae148daf3",
+      "size": 7367,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/580e5e3749ecd9a42a5241aca196641ae148daf3"
+    },
+    {
+      "path": "src/UI/TrafficHistoryForm.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e47001dac459561df3300fcc45168cb4a006ebae",
+      "size": 20062,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/e47001dac459561df3300fcc45168cb4a006ebae"
+    },
+    {
+      "path": "src/UI/UIController.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1e2cb38f752aba0771bf6cd37347880b08a66153",
+      "size": 19659,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/1e2cb38f752aba0771bf6cd37347880b08a66153"
+    },
+    {
+      "path": "src/UI/UILayout.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "35d0b1ac3d88dbc6fc39dc236b055eb619ee4c13",
+      "size": 8829,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/35d0b1ac3d88dbc6fc39dc236b055eb619ee4c13"
+    },
+    {
+      "path": "src/UI/UIRenderer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fb5b0e2951f335cde395739687cf2b48208dd258",
+      "size": 9007,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/fb5b0e2951f335cde395739687cf2b48208dd258"
+    },
+    {
+      "path": "src/UI/UpdateDialog.Designer.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b18bfafd4c8a404d5a8948ca3042569d53ceb7e4",
+      "size": 5420,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/b18bfafd4c8a404d5a8948ca3042569d53ceb7e4"
+    },
+    {
+      "path": "src/UI/UpdateDialog.cs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "16aed9c6c3f4aaf27ef8e2ff3c61c7c39ce30ed3",
+      "size": 19875,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/16aed9c6c3f4aaf27ef8e2ff3c61c7c39ce30ed3"
+    },
+    {
+      "path": "src/UI/UpdateDialog.resx",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8b2ff64a11300290ddac7e7d9bc26e5e0a766508",
+      "size": 5629,
+      "url": "https://api.github.com/repos/Diorser/LiteMonitor/git/blobs/8b2ff64a11300290ddac7e7d9bc26e5e0a766508"
+    }
+  ],
+  "truncated": false
+}

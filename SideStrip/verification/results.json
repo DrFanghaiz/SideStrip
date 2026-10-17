@@ -1,0 +1,37 @@
+{
+  "Timestamp": "2026-10-14T17:51:37.7509563+08:00",
+  "Passed": 7,
+  "Failed": 0,
+  "Skipped": 0,
+  "BinarySHA256": "461B7EC28CCA5D3BED3229D2E1FA20BBB170E4E2935D1C243E0672F35C03C332",
+  "Checks": [
+    {
+      "Name": "编译产物与当前源码对应",
+      "Passed": true
+    },
+    {
+      "Name": "三个 PowerShell 脚本语法",
+      "Passed": true
+    },
+    {
+      "Name": "副屏预留且主屏不变",
+      "Passed": true
+    },
+    {
+      "Name": "浏览器最大化自动避让",
+      "Passed": true
+    },
+    {
+      "Name": "连续 30 次采样持续可见",
+      "Passed": true
+    },
+    {
+      "Name": "退出后工作区和浏览器恢复",
+      "Passed": true
+    },
+    {
+      "Name": "资源采样完整且口径合理",
+      "Passed": true
+    }
+  ]
+}

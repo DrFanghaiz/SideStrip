@@ -1,0 +1,1 @@
+{"Theme":"Light","MonitorId":"\\\\.\\DISPLAY2","GpuId":"/gpu-amd/0","IntervalMs":1000,"MetricIds":["cpu.usage","cpu.temperature","gpu.usage","gpu.temperature","memory.used","network.download","network.upload"]}

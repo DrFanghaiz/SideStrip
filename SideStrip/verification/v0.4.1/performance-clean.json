@@ -1,0 +1,16 @@
+{
+  "Timestamp": "2026-10-14T21:33:07.2474816+08:00",
+  "ProcessId": 28648,
+  "DurationSeconds": 30.4328527,
+  "Samples": 30,
+  "LogicalProcessors": 12,
+  "AverageCpuPercentMachine": 0.14974907911497454,
+  "PeakSampleCpuPercentMachine": 0.25820823743272836,
+  "AverageWorkingSetMiB": 74.62552083333334,
+  "PeakWorkingSetMiB": 75.3203125,
+  "AveragePrivateBytesMiB": 45.97278645833333,
+  "PeakPrivateBytesMiB": 46.6484375,
+  "InitialHandles": 631,
+  "FinalHandles": 634,
+  "FinalThreads": 21
+}

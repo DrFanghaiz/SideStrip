@@ -1,0 +1,18 @@
+{
+  "Executable": "E:\\Projects\\QQ wfii monitor\\SideStrip\\bin\\SideStrip.exe",
+  "SHA256": "56CDD6A0200819D80A700466EFF282326B4227D46B50ECEA21F243D1C6F793FF",
+  "Passed": 2,
+  "Failed": 0,
+  "Skipped": 0,
+  "Checks": [
+    {
+      "Name": "Executable embeds requireAdministrator",
+      "Passed": true
+    },
+    {
+      "Name": "No UIAccess bypass requested",
+      "Passed": true
+    }
+  ],
+  "Scope": "Reads PE manifest resource without executing the binary."
+}

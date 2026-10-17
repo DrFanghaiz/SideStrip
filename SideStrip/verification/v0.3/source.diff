@@ -1,0 +1,1275 @@
+diff --git "a/SideStrip\\releases\\v0.2-before-redesign\\Native.cs" "b/SideStrip\\Native.cs"
+index daa04a7..74bf791 100644
+--- "a/SideStrip\\releases\\v0.2-before-redesign\\Native.cs"
++++ "b/SideStrip\\Native.cs"
+@@ -53,4 +53,6 @@ internal static class Native
+     internal static extern bool DestroyIcon(IntPtr icon);
+     [DllImport("dwmapi.dll")]
+     internal static extern int DwmSetWindowAttribute(IntPtr window, uint attribute, ref int value, int size);
++    [DllImport("user32.dll", SetLastError = true)]
++    internal static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
+ }
+diff --git "a/SideStrip\\releases\\v0.2-before-redesign\\Appearance.cs" "b/SideStrip\\Appearance.cs"
+index 3639b23..2957104 100644
+--- "a/SideStrip\\releases\\v0.2-before-redesign\\Appearance.cs"
++++ "b/SideStrip\\Appearance.cs"
+@@ -1,34 +1,96 @@
+ using System;
++using System.Collections.Generic;
++using System.ComponentModel;
++using System.Diagnostics;
+ using System.Drawing;
+ using System.Drawing.Drawing2D;
++using System.Runtime.InteropServices;
+ using System.Windows.Forms;
+ using Microsoft.Win32;
+ 
+ internal sealed class Palette
+ {
+-    public Color Background, Surface, Ink, Muted, Line, Accent, Hover, Selected, Warning;
++    public Color Background, Surface, Bar, Ink, Muted, Line, Accent, Blue, Hover, Selected, SwitchOff, Warning;
+     public bool Dark;
+-
+     public static Palette For(string theme)
+     {
+         bool dark = theme == "Dark";
+         if (theme == "System")
+-        {
+             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
+-        }
+         return dark ? new Palette {
+-            Dark = true, Background = Color.FromArgb(28, 29, 32), Surface = Color.FromArgb(39, 41, 45),
+-            Ink = Color.FromArgb(245, 246, 248), Muted = Color.FromArgb(173, 179, 189),
+-            Line = Color.FromArgb(66, 69, 76), Accent = Color.FromArgb(133, 187, 255),
+-            Hover = Color.FromArgb(57, 61, 68), Selected = Color.FromArgb(47, 65, 89), Warning = Color.FromArgb(248, 198, 113)
++            Dark = true, Background = Color.FromArgb(38,40,44), Surface = Color.FromArgb(48,50,55), Bar = Color.FromArgb(29,31,34),
++            Ink = Color.FromArgb(242,243,245), Muted = Color.FromArgb(176,181,190), Line = Color.FromArgb(61,64,71),
++            Accent = Color.FromArgb(125,183,255), Blue = Color.FromArgb(0,101,214), Hover = Color.FromArgb(53,56,62),
++            Selected = Color.FromArgb(83,88,99), SwitchOff = Color.FromArgb(93,98,108), Warning = Color.FromArgb(255,180,169)
+         } : new Palette {
+-            Background = Color.FromArgb(249, 250, 252), Surface = Color.White,
+-            Ink = Color.FromArgb(29, 33, 40), Muted = Color.FromArgb(99, 107, 119),
+-            Line = Color.FromArgb(220, 224, 230), Accent = Color.FromArgb(0, 100, 205),
+-            Hover = Color.FromArgb(234, 238, 244), Selected = Color.FromArgb(226, 239, 255), Warning = Color.FromArgb(151, 92, 9)
++            Background = Color.FromArgb(247,247,249), Surface = Color.White, Bar = Color.FromArgb(253,253,254),
++            Ink = Color.FromArgb(36,38,43), Muted = Color.FromArgb(100,104,112), Line = Color.FromArgb(222,223,227),
++            Accent = Color.FromArgb(0,101,214), Blue = Color.FromArgb(0,101,214), Hover = Color.FromArgb(233,234,238),
++            Selected = Color.White, SwitchOff = Color.FromArgb(172,177,186), Warning = Color.FromArgb(160,46,37)
++        };
++    }
++}
++
++// One clock for all short feedback animations; no timer runs between interactions.
++internal sealed class MotionValue : IDisposable
++{
++    private static readonly Timer clock = new Timer { Interval = 15 };
++    private static readonly List<MotionValue> active = new List<MotionValue>();
++    private readonly Control owner;
++    private float from, target;
++    private long started;
++    public float Value { get; private set; }
++    internal static int ActiveCount { get { return active.Count; } }
++    internal static bool ClockRunning { get { return clock.Enabled; } }
++    static MotionValue()
++    {
++        clock.Tick += delegate {
++            for (int i = active.Count - 1; i >= 0; i--)
++            {
++                var item = active[i];
++                double progress = (Stopwatch.GetTimestamp() - item.started) / (double)Stopwatch.Frequency / 0.18;
++                if (progress >= 1 || !item.owner.Visible || item.owner.IsDisposed)
++                {
++                    item.Value = item.target;
++                    active.RemoveAt(i);
++                }
++                else item.Value = item.from + (item.target - item.from) * (float)(1 - Math.Pow(1 - progress, 3));
++                if (!item.owner.IsDisposed) item.owner.Invalidate();
++            }
++            if (active.Count == 0) clock.Stop();
+         };
+     }
++    public MotionValue(Control ownerControl, float initial)
++    {
++        owner = ownerControl; Value = target = initial;
++    }
++    public void Set(float next, bool animate)
++    {
++        if (animate && owner.Visible)
++        {
++            int allowed;
++            if (!Native.SystemParametersInfo(0x1042, 0, out allowed, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
++            animate = allowed != 0;
++        }
++        if (!animate || !owner.Visible)
++        {
++            Value = target = next;
++            active.Remove(this);
++            if (active.Count == 0) clock.Stop();
++        }
++        else if (next != target || !active.Contains(this))
++        {
++            from = Value; target = next; started = Stopwatch.GetTimestamp();
++            if (from != target)
++            {
++                if (!active.Contains(this)) active.Add(this);
++                clock.Start();
++            }
++        }
++        owner.Invalidate();
++    }
++    public void Dispose() { active.Remove(this); if (active.Count == 0) clock.Stop(); }
+ }
+ 
+ internal static class Ui
+@@ -37,133 +99,347 @@ internal static class Ui
+     {
+         float d = radius * 2;
+         var path = new GraphicsPath();
+-        path.AddArc(r.Left, r.Top, d, d, 180, 90);
+-        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+-        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+-        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+-        path.CloseFigure();
+-        return path;
++        path.AddArc(r.Left,r.Top,d,d,180,90); path.AddArc(r.Right-d,r.Top,d,d,270,90);
++        path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90); path.AddArc(r.Left,r.Bottom-d,d,d,90,90);
++        path.CloseFigure(); return path;
+     }
+-
+-    public static void Pulse(Graphics g, Color color, float x, float y, float scale)
++    public static Color Blend(Color a, Color b, float amount)
++    {
++        return Color.FromArgb((int)(a.R+(b.R-a.R)*amount),(int)(a.G+(b.G-a.G)*amount),(int)(a.B+(b.B-a.B)*amount));
++    }
++    public static void Fill(Graphics g, Color color, RectangleF bounds, float radius)
++    {
++        using(var path=Round(bounds,radius)) using(var brush=new SolidBrush(color)) g.FillPath(brush,path);
++    }
++    public static void Focus(Graphics g, Rectangle bounds, Color color, float scale)
++    {
++        using(var path=Round(new RectangleF(bounds.X+2*scale,bounds.Y+2*scale,bounds.Width-4*scale,bounds.Height-4*scale),6*scale))
++        using(var pen=new Pen(color,1.5f*scale)) g.DrawPath(pen,path);
++    }
++    public static void Text(Graphics g,string text,Font font,Color color,RectangleF rect)
+     {
+-        using (var pen = new Pen(color, 2.2f * scale))
++        using(var brush=new SolidBrush(color)) using(var format=new StringFormat(StringFormat.GenericTypographic))
+         {
+-            pen.StartCap = pen.EndCap = LineCap.Round;
+-            g.DrawLines(pen, new[] { new PointF(x, y + 12 * scale), new PointF(x + 5 * scale, y + 12 * scale),
+-                new PointF(x + 9 * scale, y + 3 * scale), new PointF(x + 14 * scale, y + 22 * scale),
+-                new PointF(x + 19 * scale, y + 9 * scale), new PointF(x + 25 * scale, y + 9 * scale) });
++            format.FormatFlags|=StringFormatFlags.NoWrap; format.Trimming=StringTrimming.EllipsisCharacter;
++            g.DrawString(text,font,brush,rect,format);
+         }
+     }
+-
+-    public static void Text(Graphics g, string text, Font font, Color color, RectangleF rect)
++    public static void Pulse(Graphics g,Color color,float x,float y,float scale)
+     {
+-        using (var brush = new SolidBrush(color))
+-        using (var format = new StringFormat(StringFormat.GenericTypographic))
++        using(var pen=new Pen(color,1.7f*scale))
+         {
+-            format.FormatFlags |= StringFormatFlags.NoWrap;
+-            format.Trimming = StringTrimming.EllipsisCharacter;
+-            g.DrawString(text, font, brush, rect, format);
++            pen.StartCap=pen.EndCap=LineCap.Round;
++            g.DrawLines(pen,new[]{new PointF(x,y+12*scale),new PointF(x+5*scale,y+12*scale),new PointF(x+9*scale,y+3*scale),
++                new PointF(x+14*scale,y+22*scale),new PointF(x+19*scale,y+9*scale),new PointF(x+25*scale,y+9*scale)});
+         }
+     }
++    public static void Icon(Graphics g,string name,Color color,float x,float y,float size)
++    {
++        var state=g.Save(); g.TranslateTransform(x,y); g.ScaleTransform(size/24,size/24);
++        using(var p=new Pen(color,1.45f))
++        {
++            p.StartCap=p.EndCap=LineCap.Round; p.LineJoin=LineJoin.Round;
++            if(name=="cpu" || name=="gpu")
++            {
++                g.DrawRectangle(p,5,5,14,14); g.DrawRectangle(p,9,9,6,6);
++                for(int j=8;j<=16;j+=4) {g.DrawLine(p,j,2,j,5);g.DrawLine(p,j,19,j,22);g.DrawLine(p,2,j,5,j);g.DrawLine(p,19,j,22,j);}
++                if(name=="gpu") {g.DrawLine(p,21,9,23,9);g.DrawLine(p,21,15,23,15);}
++            }
++            else if(name=="memory")
++            {
++                g.DrawRectangle(p,3,6,18,11);
++                for(int j=6;j<=18;j+=6) g.DrawRectangle(p,j,9,3,5);
++                for(int j=6;j<=18;j+=3) g.DrawLine(p,j,17,j,20);
++            }
++            else if(name=="network")
++            {
++                g.DrawLine(p,7,3,7,21);g.DrawLines(p,new[]{new PointF(3,17),new PointF(7,21),new PointF(11,17)});
++                g.DrawLine(p,17,21,17,3);g.DrawLines(p,new[]{new PointF(13,7),new PointF(17,3),new PointF(21,7)});
++            }
++            else if(name=="temperature")
++            {
++                g.DrawArc(p,8,2,8,8,180,180);g.DrawLine(p,8,6,8,14);g.DrawLine(p,16,6,16,14);g.DrawArc(p,6,12,12,10,330,240);g.DrawLine(p,12,7,12,17);
++            }
++            else if(name=="chart")
++            {
++                g.DrawLines(p,new[]{new PointF(3,16),new PointF(8,10),new PointF(12,13),new PointF(17,5),new PointF(21,8)});g.DrawLine(p,3,21,21,21);
++            }
++            else if(name=="settings")
++            {
++                for(int j=0;j<3;j++) {float yy=6+j*6,xx=j==1?9:15;g.DrawLine(p,3,yy,xx-2,yy);g.DrawLine(p,xx+2,yy,21,yy);g.DrawEllipse(p,xx-2,yy-2,4,4);}
++            }
++            else if(name=="more")
++                using(var brush=new SolidBrush(color)) for(int j=5;j<22;j+=7) g.FillEllipse(brush,j-1.5f,10.5f,3,3);
++            else if(name=="close") {g.DrawLine(p,7,7,17,17);g.DrawLine(p,17,7,7,17);}
++            else if(name=="down") g.DrawLines(p,new[]{new PointF(7,10),new PointF(12,15),new PointF(17,10)});
++            else if(name=="info") {g.DrawEllipse(p,3,3,18,18);g.DrawLine(p,12,11,12,17);g.DrawEllipse(p,11.5f,7,1,1);}
++            else if(name=="sun") {g.DrawEllipse(p,8,8,8,8);for(int i=0;i<8;i++){double a=i*Math.PI/4;g.DrawLine(p,12+(float)Math.Cos(a)*8,12+(float)Math.Sin(a)*8,12+(float)Math.Cos(a)*10,12+(float)Math.Sin(a)*10);}}
++            else if(name=="moon") {g.DrawArc(p,4,3,17,18,60,260);g.DrawArc(p,9,0,14,17,90,190);}
++            else if(name=="system") {g.DrawEllipse(p,3,3,18,18);using(var b=new SolidBrush(color)) g.FillPie(b,3,3,18,18,90,180);}
++            else Pulse(g,color,1,1,0.86f);
++        }
++        g.Restore(state);
++    }
+ }
+ 
+-internal sealed class GlyphButton : Button
++internal class ActionButton : Button
+ {
+     public Palette Colors;
+-    public bool SettingsGlyph;
+-    private bool hovered;
+-
+-    public GlyphButton()
++    public bool Primary, Quiet;
++    public float ScaleFactor=1;
++    private readonly MotionValue hover;
++    private bool pressed;
++    public ActionButton()
+     {
+-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+-        FlatStyle = FlatStyle.Flat;
+-        FlatAppearance.BorderSize = 0;
+-        Cursor = Cursors.Hand;
++        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
++        FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0; Cursor=Cursors.Hand;
++        hover=new MotionValue(this,0);
+     }
+-    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+-    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+-    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+-    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
++    protected override void OnMouseEnter(EventArgs e) {hover.Set(1,false);base.OnMouseEnter(e);}
++    protected override void OnMouseLeave(EventArgs e) {pressed=false;hover.Set(0,true);base.OnMouseLeave(e);}
++    protected override void OnMouseDown(MouseEventArgs e) {pressed=e.Button==MouseButtons.Left;Invalidate();base.OnMouseDown(e);}
++    protected override void OnMouseUp(MouseEventArgs e) {pressed=false;Invalidate();base.OnMouseUp(e);}
++    protected override void OnGotFocus(EventArgs e) {base.OnGotFocus(e);Invalidate();}
++    protected override void OnLostFocus(EventArgs e) {pressed=false;base.OnLostFocus(e);Invalidate();}
++    protected virtual Color Face { get { return Primary?Colors.Blue:Quiet?BackColor:Colors.Hover; } }
+     protected override void OnPaint(PaintEventArgs e)
+     {
+-        if (Colors == null) return;
+-        var g = e.Graphics;
+-        g.Clear(Colors.Background);
+-        g.SmoothingMode = SmoothingMode.AntiAlias;
+-        float scale = Width / 30f;
+-        if (hovered || Focused)
+-            using (var shape = Ui.Round(new RectangleF(0, 0, Width - 1, Height - 1), 8 * scale))
+-            using (var fill = new SolidBrush(Colors.Hover)) g.FillPath(fill, shape);
+-        float c = Width / 2f;
+-        using (var pen = new Pen(Colors.Muted, 1.5f * scale))
+-        {
+-            if (SettingsGlyph)
+-            {
+-                for (int row = 0; row < 3; row++)
+-                {
+-                    float y = c + (row - 1) * 5 * scale;
+-                    float knob = c + (row == 1 ? -3 : 3) * scale;
+-                    g.DrawLine(pen, c - 7 * scale, y, knob - 2 * scale, y);
+-                    g.DrawLine(pen, knob + 2 * scale, y, c + 7 * scale, y);
+-                    g.DrawEllipse(pen, knob - 2 * scale, y - 2 * scale, 4 * scale, 4 * scale);
+-                }
+-            }
+-            else
+-            {
+-                g.DrawLine(pen, c - 4 * scale, c - 4 * scale, c + 4 * scale, c + 4 * scale);
+-                g.DrawLine(pen, c + 4 * scale, c - 4 * scale, c - 4 * scale, c + 4 * scale);
+-            }
+-        }
+-        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, new Rectangle(3, 3, Width - 6, Height - 6), Colors.Accent, Colors.Background);
++        if(Colors==null)return;
++        var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
++        var face=Face;
++        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(0,74,174):Colors.Dark?Color.FromArgb(73,77,85):Color.FromArgb(214,217,223),pressed?1:hover.Value*0.6f);
++        Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),8*ScaleFactor);
++        DrawContent(g,Enabled?(Primary?Color.White:Colors.Ink):Colors.Muted);
++        if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
++    }
++    protected virtual void DrawContent(Graphics g,Color color)
++    {TextRenderer.DrawText(g,Text,Font,ClientRectangle,color,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}
++    protected override void OnVisibleChanged(EventArgs e) {base.OnVisibleChanged(e);if(!Visible&&hover!=null)hover.Set(0,false);}
++    protected override void Dispose(bool disposing) {if(disposing)hover.Dispose();base.Dispose(disposing);}
++}
++
++internal sealed class GlyphButton : ActionButton
++{
++    public bool SettingsGlyph,RoundBackground;
++    public string Glyph;
++    public GlyphButton() {Quiet=true;}
++    protected override Color Face {get{return RoundBackground?Colors.Hover:BackColor;}}
++    protected override void DrawContent(Graphics g,Color color)
++    {
++        float s=Width/32f;
++        Ui.Icon(g,Glyph??(SettingsGlyph?"settings":"close"),Colors.Muted,(Width-18*s)/2,(Height-18*s)/2,18*s);
+     }
+ }
+ 
+ internal sealed class SwitchRow : CheckBox
+ {
+     public Palette Colors;
+-    public float ScaleFactor = 1;
++    public float ScaleFactor=1;
++    public string IconName,Hint;
++    private readonly MotionValue position;
++    private bool pointer;
+     public SwitchRow()
+     {
+-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+-        Cursor = Cursors.Hand;
++        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
++        Cursor=Cursors.Hand;position=new MotionValue(this,0);
+     }
++    protected override void OnMouseUp(MouseEventArgs e) {pointer=e.Button==MouseButtons.Left;base.OnMouseUp(e);pointer=false;}
++    protected override void OnCheckedChanged(EventArgs e) {position.Set(Checked?1:0,pointer);base.OnCheckedChanged(e);}
++    protected override void OnGotFocus(EventArgs e) {base.OnGotFocus(e);Invalidate();}
++    protected override void OnLostFocus(EventArgs e) {base.OnLostFocus(e);Invalidate();}
+     protected override void OnPaint(PaintEventArgs e)
+     {
+-        if (Colors == null) return;
+-        var g = e.Graphics;
+-        g.Clear(BackColor);
+-        g.SmoothingMode = SmoothingMode.AntiAlias;
+-        float s = ScaleFactor, h = 19 * s, w = 33 * s, x = Width - w - 2 * s, y = (Height - h) / 2;
+-        using (var shape = Ui.Round(new RectangleF(x, y, w, h), h / 2))
+-        using (var fill = new SolidBrush(Checked ? Colors.Accent : Colors.Line)) g.FillPath(fill, shape);
+-        using (var fill = new SolidBrush(Colors.Dark && Checked ? Color.FromArgb(20, 30, 42) : Color.White))
+-            g.FillEllipse(fill, x + (Checked ? w - h + 2 * s : 2 * s), y + 2 * s, h - 4 * s, h - 4 * s);
+-        TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, (int)(x - 8 * s), Height), Colors.Ink,
+-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+-        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, new Rectangle(1, 1, Width - 3, Height - 3), Colors.Accent, BackColor);
++        if(Colors==null)return;
++        var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
++        float s=ScaleFactor,w=34*s,h=21*s,x=Width-w-3*s,y=(Height-h)/2;
++        Ui.Fill(g,Ui.Blend(Colors.SwitchOff,Colors.Blue,position.Value),new RectangleF(x,y,w,h),h/2);
++        using(var b=new SolidBrush(Color.FromArgb(30,0,0,0)))g.FillEllipse(b,x+2*s+13*s*position.Value,y+3*s,17*s,17*s);
++        using(var b=new SolidBrush(Color.White))g.FillEllipse(b,x+2*s+13*s*position.Value,y+2*s,17*s,17*s);
++        int textX=0;
++        if(!string.IsNullOrEmpty(IconName)){Ui.Icon(g,IconName,Colors.Muted,2*s,(Height-18*s)/2,18*s);textX=(int)(34*s);}
++        TextRenderer.DrawText(g,Text,Font,new Rectangle(textX,0,(int)(x-8*s)-textX,Height),Enabled?Colors.Ink:Colors.Muted,
++            TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
++        if(!string.IsNullOrEmpty(Hint))
++            using(var small=new Font(Font.FontFamily,11*s,FontStyle.Regular,GraphicsUnit.Pixel))
++                TextRenderer.DrawText(g,Hint,small,new Rectangle((int)(x-145*s),0,(int)(132*s),Height),Colors.Muted,
++                    TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
++        if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,s);
+     }
++    protected override void OnVisibleChanged(EventArgs e) {base.OnVisibleChanged(e);if(!Visible&&position!=null)position.Set(Checked?1:0,false);}
++    protected override void Dispose(bool disposing) {if(disposing)position.Dispose();base.Dispose(disposing);}
+ }
+ 
+-internal sealed class ThemedComboBox : ComboBox
++internal sealed class SegmentedChoice : Control
+ {
+     public Palette Colors;
+-    public float ScaleFactor = 1;
+-    public ThemedComboBox()
++    public float ScaleFactor=1;
++    private readonly SegmentOption[] options;
++    private readonly MotionValue indicator;
++    private int selected;
++    private bool updating;
++    public event EventHandler SelectedIndexChanged;
++    public int SelectedIndex
+     {
+-        DropDownStyle = ComboBoxStyle.DropDownList;
+-        DrawMode = DrawMode.OwnerDrawFixed;
+-        FlatStyle = FlatStyle.Flat;
++        get{return selected;}
++        set{Select(value,false);}
+     }
+-    protected override void OnDrawItem(DrawItemEventArgs e)
++    public SegmentedChoice(string[] labels)
+     {
+-        if (Colors == null) { base.OnDrawItem(e); return; }
+-        bool selected = (e.State & DrawItemState.Selected) != 0;
+-        using (var brush = new SolidBrush(selected ? Colors.Selected : Colors.Surface)) e.Graphics.FillRectangle(brush, e.Bounds);
+-        string text = e.Index >= 0 ? Items[e.Index].ToString() : Text;
+-        var rect = e.Bounds;
+-        rect.X += (int)(6 * ScaleFactor); rect.Width -= (int)(10 * ScaleFactor);
+-        TextRenderer.DrawText(e.Graphics, text, Font, rect, Colors.Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+-        if ((e.State & DrawItemState.Focus) != 0) e.DrawFocusRectangle();
++        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
++        TabStop=false;AccessibleRole=AccessibleRole.Grouping;
++        indicator=new MotionValue(this,0);options=new SegmentOption[labels.Length];
++        for(int i=0;i<labels.Length;i++)
++        {
++            var option=new SegmentOption(this,i){Text=labels[i],AccessibleName=labels[i],TabIndex=i,TabStop=i==0};
++            options[i]=option;Controls.Add(option);
++        }
++        options[0].Checked=true;
++    }
++    private void Select(int value,bool animate)
++    {
++        if(value<0||value>=options.Length)throw new ArgumentOutOfRangeException("value");
++        bool changed=selected!=value;selected=value;updating=true;
++        for(int i=0;i<options.Length;i++){options[i].Checked=i==value;options[i].TabStop=i==value;}
++        updating=false;indicator.Set(value,animate);
++        if(changed&&SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);
++    }
++    protected override void OnResize(EventArgs e)
++    {
++        base.OnResize(e);if(options==null)return;
++        int inset=(int)(3*ScaleFactor),width=ClientSize.Width-2*inset;
++        for(int i=0;i<options.Length;i++)options[i].SetBounds(inset+width*i/options.Length,inset,
++            width*(i+1)/options.Length-width*i/options.Length,Height-2*inset);
+     }
++    private void DrawTrack(Graphics g)
++    {
++        if(Colors==null)return;g.SmoothingMode=SmoothingMode.AntiAlias;
++        using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
++        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),9*ScaleFactor);
++        float inset=3*ScaleFactor,width=(Width-2*inset)/options.Length;
++        Ui.Fill(g,Colors.Selected,new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset),6*ScaleFactor);
++    }
++    protected override void OnPaint(PaintEventArgs e){DrawTrack(e.Graphics);}
++    protected override void OnInvalidated(InvalidateEventArgs e){base.OnInvalidated(e);if(options!=null)foreach(var option in options)option.Invalidate();}
++    protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible&&indicator!=null)indicator.Set(selected,false);}
++    protected override void Dispose(bool disposing){if(disposing)indicator.Dispose();base.Dispose(disposing);}
++    private sealed class SegmentOption : RadioButton
++    {
++        private readonly SegmentedChoice group;
++        private readonly int index;
++        private bool pointer;
++        public SegmentOption(SegmentedChoice owner,int item)
++        {
++            group=owner;index=item;AutoCheck=false;Cursor=Cursors.Hand;
++            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
++        }
++        protected override void OnMouseUp(MouseEventArgs e){pointer=e.Button==MouseButtons.Left;base.OnMouseUp(e);pointer=false;}
++        protected override void OnClick(EventArgs e){if(!group.updating)group.Select(index,pointer);base.OnClick(e);}
++        protected override bool IsInputKey(Keys keyData)
++        {var key=keyData&Keys.KeyCode;return key==Keys.Left||key==Keys.Right||key==Keys.Up||key==Keys.Down||key==Keys.Home||key==Keys.End||base.IsInputKey(keyData);}
++        protected override void OnKeyDown(KeyEventArgs e)
++        {
++            int next=index;
++            if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Up)next=(index+group.options.Length-1)%group.options.Length;
++            else if(e.KeyCode==Keys.Right||e.KeyCode==Keys.Down)next=(index+1)%group.options.Length;
++            else if(e.KeyCode==Keys.Home)next=0;else if(e.KeyCode==Keys.End)next=group.options.Length-1;
++            else{base.OnKeyDown(e);return;}
++            group.Select(next,false);group.options[next].Focus();e.Handled=true;e.SuppressKeyPress=true;
++        }
++        protected override void OnPaint(PaintEventArgs e)
++        {
++            if(group.Colors==null)return;
++            var state=e.Graphics.Save();e.Graphics.TranslateTransform(-Left,-Top);group.DrawTrack(e.Graphics);e.Graphics.Restore(state);
++            TextRenderer.DrawText(e.Graphics,Text,group.Font,ClientRectangle,Checked?group.Colors.Ink:group.Colors.Muted,
++                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
++            if(Focused&&ShowFocusCues)Ui.Focus(e.Graphics,ClientRectangle,group.Colors.Accent,group.ScaleFactor);
++        }
++        protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
++        protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
++    }
++}
++
++internal sealed class ThemedComboBox : ActionButton
++{
++    public readonly List<object> Items = new List<object>();
++    private readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin=false, ShowCheckMargin=true, Padding=new Padding(4) };
++    private int selected=-1;
++    public event EventHandler SelectionChangeCommitted;
++    public ThemedComboBox() {Quiet=true;AccessibleRole=AccessibleRole.ComboBox;}
++    public int SelectedIndex
++    {
++        get{return selected;}
++        set
++        {
++            if(value < -1 || value>=Items.Count)throw new ArgumentOutOfRangeException("value");
++            selected=value;Text=SelectedItem==null?"":SelectedItem.ToString();Invalidate();
++            AccessibilityNotifyClients(AccessibleEvents.ValueChange,-1);
++        }
++    }
++    public object SelectedItem {get{return selected>=0&&selected<Items.Count?Items[selected]:null;}}
++    protected override void OnClick(EventArgs e)
++    {
++        base.OnClick(e);
++        menu.Items.Clear();menu.Font=Font;menu.BackColor=Colors.Background;menu.ForeColor=Colors.Ink;
++        menu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(Colors));
++        for(int i=0;i<Items.Count;i++)
++        {
++            int index=i;
++            var item=new ToolStripMenuItem(Items[i].ToString()){Checked=i==selected,Padding=new Padding(4,5,8,5)};
++            item.Click+=delegate {SelectedIndex=index;if(SelectionChangeCommitted!=null)SelectionChangeCommitted(this,EventArgs.Empty);Focus();};
++            menu.Items.Add(item);
++        }
++        menu.Show(this,new Point(Width,Height),ToolStripDropDownDirection.BelowLeft);
++        if(selected>=0&&selected<menu.Items.Count)menu.Items[selected].Select();
++    }
++    protected override bool IsInputKey(Keys keyData)
++    {var key=keyData&Keys.KeyCode;return key==Keys.Return||key==Keys.Up||key==Keys.Down||key==Keys.Home||key==Keys.End||base.IsInputKey(keyData);}
++    protected override void OnKeyDown(KeyEventArgs e)
++    {
++        if(e.KeyCode==Keys.Return||e.KeyCode==Keys.F4||(e.Alt&&e.KeyCode==Keys.Down)){OnClick(EventArgs.Empty);e.Handled=true;e.SuppressKeyPress=true;return;}
++        int next=selected;
++        if(e.KeyCode==Keys.Up)next=Math.Max(0,selected-1);
++        else if(e.KeyCode==Keys.Down)next=Math.Min(Items.Count-1,selected+1);
++        else if(e.KeyCode==Keys.Home)next=0;
++        else if(e.KeyCode==Keys.End)next=Items.Count-1;
++        else{base.OnKeyDown(e);return;}
++        if(Items.Count>0&&next!=selected){SelectedIndex=next;if(SelectionChangeCommitted!=null)SelectionChangeCommitted(this,EventArgs.Empty);}
++        e.Handled=true;e.SuppressKeyPress=true;
++    }
++    protected override void DrawContent(Graphics g,Color color)
++    {
++        int arrow=(int)(23*ScaleFactor);
++        TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(4*ScaleFactor),0,Width-arrow,Height),Enabled?Colors.Ink:Colors.Muted,
++            TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
++        Ui.Icon(g,"down",Colors.Muted,Width-19*ScaleFactor,(Height-15*ScaleFactor)/2,15*ScaleFactor);
++    }
++    protected override AccessibleObject CreateAccessibilityInstance(){return new SelectionAccessibleObject(this);}
++    protected override void Dispose(bool disposing){if(disposing)menu.Dispose();base.Dispose(disposing);}
++    private sealed class SelectionAccessibleObject : ControlAccessibleObject
++    {
++        private readonly ThemedComboBox selector;
++        public SelectionAccessibleObject(ThemedComboBox control):base(control){selector=control;}
++        public override AccessibleRole Role{get{return AccessibleRole.ComboBox;}}
++        public override string Value{get{return selector.Text;}}
++        public override string DefaultAction{get{return "打开选项";}}
++        public override void DoDefaultAction(){selector.PerformClick();}
++        public override AccessibleStates State{get{return base.State|AccessibleStates.HasPopup|(selector.menu.Visible?AccessibleStates.Expanded:AccessibleStates.Collapsed);}}
++    }
++}
++
++internal sealed class MenuPalette : ProfessionalColorTable
++{
++    private readonly Palette palette;
++    public MenuPalette(Palette colors){palette=colors;UseSystemColors=false;}
++    public override Color ToolStripDropDownBackground{get{return palette.Background;}}
++    public override Color MenuBorder{get{return palette.Line;}}
++    public override Color MenuItemBorder{get{return palette.Hover;}}
++    public override Color MenuItemSelected{get{return palette.Hover;}}
++    public override Color SeparatorDark{get{return palette.Line;}}
++    public override Color SeparatorLight{get{return palette.Line;}}
++    public override Color CheckBackground{get{return palette.Hover;}}
++    public override Color CheckSelectedBackground{get{return palette.Selected;}}
++    public override Color CheckPressedBackground{get{return palette.Selected;}}
++    public override Color ImageMarginGradientBegin{get{return palette.Background;}}
++    public override Color ImageMarginGradientMiddle{get{return palette.Background;}}
++    public override Color ImageMarginGradientEnd{get{return palette.Background;}}
+ }
+diff --git "a/SideStrip\\releases\\v0.2-before-redesign\\SettingsForm.cs" "b/SideStrip\\SettingsForm.cs"
+index ed6e44d..6129c05 100644
+--- "a/SideStrip\\releases\\v0.2-before-redesign\\SettingsForm.cs"
++++ "b/SideStrip\\SettingsForm.cs"
+@@ -1,25 +1,27 @@
+ using System;
+-using System.Collections.Generic;
+ using System.Drawing;
+ using System.IO;
+-using System.Linq;
+ using System.Windows.Forms;
+ 
+ internal sealed class SettingsForm : Form
+ {
++    private static readonly string[] Themes = { "Light", "Dark", "System" };
++    private static readonly int[] Intervals = { 500, 1000, 2000, 5000 };
+     private readonly AppSettings original;
+     private readonly Action<AppSettings> apply;
+     private readonly float scale;
+     private readonly Font bodyFont, smallFont, titleFont;
+-    private readonly ThemedComboBox monitor = new ThemedComboBox(), interval = new ThemedComboBox(), gpu = new ThemedComboBox();
++    private readonly Panel content = new Panel(), footer = new Panel();
++    private readonly ThemedComboBox monitor = new ThemedComboBox(), gpu = new ThemedComboBox();
+     private readonly SwitchRow cpuSwitch = new SwitchRow(), gpuSwitch = new SwitchRow(), memorySwitch = new SwitchRow();
+     private readonly SwitchRow networkSwitch = new SwitchRow(), temperatureSwitch = new SwitchRow(), chartSwitch = new SwitchRow();
+-    private readonly RadioButton light = new RadioButton(), dark = new RadioButton(), system = new RadioButton();
++    private readonly SegmentedChoice themeChoice = new SegmentedChoice(new[] { "浅色", "深色", "跟随系统" });
++    private readonly SegmentedChoice intervalChoice = new SegmentedChoice(new[] { "0.5 秒", "1 秒", "2 秒", "5 秒" });
+     private readonly GlyphButton dismiss = new GlyphButton();
+-    private readonly Label status = new Label();
+-    private readonly Button save = new Button(), cancel = new Button(), quit = new Button(), barMenu = new Button();
++    private readonly Label status = new Label(), context = new Label(), metricCount = new Label(), draftStatus = new Label();
++    private readonly ActionButton save = new ActionButton(), cancel = new ActionButton(), barMenu = new ActionButton();
+     private Palette colors;
+-    private string gpuListKey = "";
++    private string gpuListKey;
+     private string formError, lastMessage;
+     private HardwareReading lastReading;
+ 
+@@ -28,207 +30,286 @@ internal sealed class SettingsForm : Form
+         original = current.Copy();
+         apply = applySettings;
+         Text = "SideStrip 设置";
+-        AccessibleName = Text;
++        AccessibleName = "SideStrip 监控设置";
+         FormBorderStyle = FormBorderStyle.None;
+         AutoScaleMode = AutoScaleMode.None;
+         StartPosition = FormStartPosition.Manual;
+         ShowInTaskbar = true;
+-        Bounds = new Rectangle(screen.WorkingArea.Left + 30, screen.WorkingArea.Top + 60, 600, 600);
++        Bounds = new Rectangle(screen.WorkingArea.Right - 454, screen.WorkingArea.Top + 12, 440, 760);
+         scale = Native.GetDpiForWindow(Handle) / 96f;
+-        AutoScroll = true;
+-        AutoScrollMinSize = new Size(P(600), P(608));
+-        Size = new Size(Math.Min(P(600), screen.WorkingArea.Width - P(24)), Math.Min(P(608), screen.WorkingArea.Height - P(24)));
+-        Location = new Point(screen.WorkingArea.Left + (screen.WorkingArea.Width - Width) / 2,
+-            screen.WorkingArea.Top + Math.Max(P(12), (screen.WorkingArea.Height - Height) / 2));
++        Size = new Size(Math.Min(P(440), screen.WorkingArea.Width - P(28)), Math.Min(P(760), screen.WorkingArea.Height - P(24)));
++        Location = new Point(screen.WorkingArea.Right - Width - P(14), screen.WorkingArea.Top + P(12));
+         bodyFont = new Font("Microsoft YaHei UI", 13 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+         smallFont = new Font("Microsoft YaHei UI", 11 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+-        titleFont = new Font("Microsoft YaHei UI", 23 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
++        titleFont = new Font("Microsoft YaHei UI", 20 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+         Font = bodyFont;
+         colors = Palette.For(current.Theme);
+         DoubleBuffered = true;
+         int round = 2;
+         Native.DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+ 
+-        var heading = AddLabel("偏好设置", 36, 30, 500, 36, titleFont);
+-        AddLabel("SideStrip · 自定义副屏监控栏", 37, 71, 470, 21, smallFont);
++        content.Name = "settingsContent";
++        content.Dock = DockStyle.Fill;
++        content.AutoScroll = true;
++        content.AutoScrollMinSize = new Size(P(440), P(696));
++        content.Paint += PaintContent;
++        content.MouseDown += DragHeader;
++        footer.Name = "settingsFooter";
++        footer.Dock = DockStyle.Bottom;
++        footer.Height = P(64);
++        footer.Paint += delegate(object sender, PaintEventArgs e)
++        {
++            using (var pen = new Pen(colors.Line)) e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
++        };
++        Controls.Add(content);
++        Controls.Add(footer);
++
++        var heading = AddLabel("监控设置", 70, 24, 298, 29, titleFont);
+         heading.MouseDown += DragWindow;
+-        dismiss.SetBounds(P(544), P(28), P(30), P(30));
++        ConfigureLabel(context, "", 70, 57, 304, 20, smallFont);
++        context.Name = "monitorContext";
++        context.MouseDown += DragWindow;
++        dismiss.Name = "dismiss";
++        dismiss.Glyph = "close";
++        dismiss.RoundBackground = true;
++        dismiss.SetBounds(P(390), P(24), P(26), P(26));
+         dismiss.AccessibleName = "关闭设置，不保存更改";
+         dismiss.Click += delegate { Close(); };
+-        Controls.Add(dismiss);
++        content.Controls.Add(dismiss);
+ 
+-        AddLabel("外观", 36, 122, 110, 25, bodyFont);
+-        var themeButtons = new[] { light, dark, system };
+-        string[] labels = { "浅色", "深色", "跟随系统" };
+-        string[] themes = { "Light", "Dark", "System" };
+-        for (int i = 0; i < 3; i++)
+-        {
+-            var button = themeButtons[i];
+-            button.Text = labels[i]; button.Tag = themes[i];
+-            button.Appearance = Appearance.Button;
+-            button.TextAlign = ContentAlignment.MiddleCenter;
+-            button.FlatStyle = FlatStyle.Flat;
+-            button.FlatAppearance.BorderSize = 0;
+-            button.SetBounds(P(164 + i * 133), P(116), P(129), P(34));
+-            using (var path = Ui.Round(new RectangleF(0, 0, button.Width, button.Height), P(7))) button.Region = new Region(path);
+-            button.Checked = themes[i] == current.Theme;
+-            button.AccessibleName = labels[i] + "外观";
+-            Controls.Add(button);
+-        }
+-        AddLabel("显示器", 36, 171, 110, 24, bodyFont);
+-        ConfigureCombo(monitor, 164, 165, 395);
++        AddLabel("外观", 24, 101, 392, 20, smallFont);
++        themeChoice.Name = "themeChoice";
++        themeChoice.AccessibleName = "外观主题";
++        themeChoice.Font = bodyFont;
++        themeChoice.ScaleFactor = scale;
++        themeChoice.SetBounds(P(24), P(130), P(392), P(36));
++        themeChoice.SelectedIndex = Array.IndexOf(Themes, current.Theme);
++        content.Controls.Add(themeChoice);
++        AddLabel("停靠显示器", 24, 183, 112, 25, bodyFont);
++        ConfigureCombo(monitor, "monitor", "停靠显示器", 144, 179, 272);
+         foreach (var item in Screen.AllScreens)
+         {
+             string caption = item.DeviceName.Replace(@"\\.\DISPLAY", "显示器 ") + (item.Primary ? " · 主屏" : " · 副屏");
+             monitor.Items.Add(new Choice(item.DeviceName, caption));
+         }
+         SelectChoice(monitor, current.MonitorId);
+-        AddLabel("刷新间隔", 36, 216, 110, 24, bodyFont);
+-        ConfigureCombo(interval, 164, 210, 395);
+-        interval.Items.AddRange(new object[] { new Choice("500", "0.5 秒 · 更及时"), new Choice("1000", "1 秒 · 均衡"),
+-            new Choice("2000", "2 秒 · 更省资源"), new Choice("5000", "5 秒 · 低频刷新") });
+-        SelectChoice(interval, current.IntervalMs.ToString());
+ 
+-        AddLabel("监控指标", 36, 277, 400, 26, bodyFont);
+-        ConfigureSwitch(cpuSwitch, "CPU 使用率", 36, 316, current.ShowCpu);
+-        ConfigureSwitch(gpuSwitch, "GPU 使用率", 318, 316, current.ShowGpu);
+-        ConfigureSwitch(memorySwitch, "内存", 36, 356, current.ShowMemory);
+-        ConfigureSwitch(networkSwitch, "网络速率", 318, 356, current.ShowNetwork);
+-        ConfigureSwitch(temperatureSwitch, "CPU / GPU 温度", 36, 396, current.ShowTemperature);
+-        ConfigureSwitch(chartSwitch, "CPU / GPU 趋势", 318, 396, current.ShowCharts);
+-        AddLabel("监控显卡", 36, 449, 110, 25, bodyFont);
+-        ConfigureCombo(gpu, 164, 442, 395);
+-        gpu.Items.Add(new Choice(current.GpuId, "正在读取显卡…"));
++        AddLabel("显示指标", 24, 246, 180, 20, smallFont);
++        ConfigureLabel(metricCount, "", 256, 246, 160, 20, smallFont);
++        metricCount.Name = "metricCount";
++        metricCount.TextAlign = ContentAlignment.MiddleRight;
++        ConfigureSwitch(cpuSwitch, "cpuSwitch", "CPU", "使用率", "cpu", 24, 275, 392, current.ShowCpu);
++        ConfigureSwitch(gpuSwitch, "gpuSwitch", "GPU", "使用率", "gpu", 24, 315, 392, current.ShowGpu);
++        ConfigureSwitch(memorySwitch, "memorySwitch", "内存", "已用 / 总量", "memory", 24, 355, 392, current.ShowMemory);
++        ConfigureSwitch(networkSwitch, "networkSwitch", "网络", "下载 / 上传", "network", 24, 395, 392, current.ShowNetwork);
++        ConfigureSwitch(temperatureSwitch, "temperatureSwitch", "温度", "", "temperature", 24, 453, 180, current.ShowTemperature);
++        ConfigureSwitch(chartSwitch, "chartSwitch", "趋势", "", "chart", 236, 453, 180, current.ShowCharts);
++        temperatureSwitch.AccessibleName = "显示 CPU 和 GPU 温度";
++        chartSwitch.AccessibleName = "显示 CPU 和 GPU 趋势";
++
++        AddLabel("采集", 24, 522, 392, 20, smallFont);
++        AddLabel("监控显卡", 24, 554, 100, 25, bodyFont);
++        ConfigureCombo(gpu, "gpu", "监控显卡", 131, 549, 285);
++        gpu.Items.Add(new Choice(current.GpuId, "等待读取显卡…"));
+         gpu.SelectedIndex = 0;
+         gpu.Enabled = false;
+-
+-        status.SetBounds(P(36), P(489), P(522), P(54));
+-        status.Font = smallFont;
+-        status.AutoEllipsis = true;
++        AddLabel("刷新间隔", 24, 598, 90, 25, bodyFont);
++        intervalChoice.Name = "intervalChoice";
++        intervalChoice.AccessibleName = "刷新间隔";
++        intervalChoice.Font = bodyFont;
++        intervalChoice.ScaleFactor = scale;
++        intervalChoice.SetBounds(P(119), P(591), P(297), P(36));
++        intervalChoice.SelectedIndex = Array.IndexOf(Intervals, current.IntervalMs);
++        content.Controls.Add(intervalChoice);
++        ConfigureLabel(status, "", 44, 640, 372, 36, smallFont);
++        status.Name = "sensorStatus";
+         status.AccessibleName = "传感器读取状态";
+-        Controls.Add(status);
+-        ConfigureButton(quit, "退出 SideStrip", 34, 560, 125);
+-        ConfigureButton(barMenu, "横条菜单", 169, 560, 112);
+-        ConfigureButton(cancel, "取消", 361, 560, 82);
+-        ConfigureButton(save, "保存设置", 455, 560, 104);
+-        quit.Click += delegate { exit(); };
++        ConfigureLabel(draftStatus, "保存后应用", 204, 678, 212, 17, smallFont);
++        draftStatus.Name = "draftStatus";
++        draftStatus.TextAlign = ContentAlignment.MiddleRight;
++
++        ConfigureButton(barMenu, "barMenu", "更多", 20, 64);
++        barMenu.Quiet = true;
++        barMenu.AccessibleName = "SideStrip 菜单，隐藏横条或退出";
++        ConfigureButton(cancel, "cancel", "取消", 252, 68);
++        ConfigureButton(save, "save", "保存", 328, 88);
++        save.Primary = true;
++        cancel.Anchor = save.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+         barMenu.Click += delegate { monitorMenu.Show(barMenu, new Point(0, barMenu.Height)); };
+         cancel.Click += delegate { Close(); };
+         save.Click += Save;
+         CancelButton = cancel;
+         AcceptButton = save;
+-        foreach (var button in themeButtons)
+-            button.CheckedChanged += delegate { ApplyPalette(); ClearError(); };
++
++        themeChoice.SelectedIndexChanged += SettingsChanged;
++        intervalChoice.SelectedIndexChanged += SettingsChanged;
+         foreach (var toggle in new[] { cpuSwitch, gpuSwitch, memorySwitch, networkSwitch, temperatureSwitch, chartSwitch })
+-            toggle.CheckedChanged += delegate { ClearError(); };
+-        foreach (var combo in new[] { monitor, interval, gpu }) combo.SelectionChangeCommitted += delegate { ClearError(); };
++            toggle.CheckedChanged += SettingsChanged;
++        monitor.SelectionChangeCommitted += SettingsChanged;
++        gpu.SelectionChangeCommitted += SettingsChanged;
+         ApplyPalette();
++        UpdateDraftStatus();
+         UpdateReading(reading, message);
+     }
+ 
+     private int P(float value) { return (int)Math.Round(value * scale); }
+     private Label AddLabel(string text, int x, int y, int w, int h, Font font)
+     {
+-        var control = new Label { Text = text, Font = font, AutoEllipsis = true };
+-        control.SetBounds(P(x), P(y), P(w), P(h));
+-        Controls.Add(control);
++        var control = new Label();
++        ConfigureLabel(control, text, x, y, w, h, font);
+         return control;
+     }
+-    private void ConfigureCombo(ThemedComboBox control, int x, int y, int w)
++    private void ConfigureLabel(Label control, string text, int x, int y, int w, int h, Font font)
+     {
+-        control.DropDownStyle = ComboBoxStyle.DropDownList;
++        control.Text = text;
++        control.Font = font;
++        control.AutoEllipsis = true;
++        control.SetBounds(P(x), P(y), P(w), P(h));
++        content.Controls.Add(control);
++    }
++    private void ConfigureCombo(ThemedComboBox control, string name, string accessibleName, int x, int y, int w)
++    {
++        control.Name = name;
++        control.AccessibleName = accessibleName;
+         control.FlatStyle = FlatStyle.Flat;
+         control.Font = bodyFont;
+         control.ScaleFactor = scale;
+-        control.ItemHeight = P(25);
+-        control.SetBounds(P(x), P(y), P(w), P(32));
+-        using (var path = Ui.Round(new RectangleF(0, 0, control.Width, control.Height), P(7))) control.Region = new Region(path);
+-        Controls.Add(control);
++        control.SetBounds(P(x), P(y), P(w), P(34));
++        content.Controls.Add(control);
+     }
+-    private void ConfigureSwitch(SwitchRow control, string text, int x, int y, bool selected)
++    private void ConfigureSwitch(SwitchRow control, string name, string text, string hint, string icon, int x, int y, int w, bool selected)
+     {
+-        control.Text = control.AccessibleName = text;
++        control.Name = name;
++        control.Text = text;
++        control.AccessibleName = "显示" + text + (hint == "使用率" ? "使用率" : "");
++        control.Hint = hint;
++        control.IconName = icon;
+         control.Font = bodyFont;
+         control.Checked = selected;
+         control.ScaleFactor = scale;
+-        control.SetBounds(P(x), P(y), P(240), P(31));
+-        Controls.Add(control);
++        control.SetBounds(P(x), P(y), P(w), P(36));
++        content.Controls.Add(control);
+     }
+-    private void ConfigureButton(Button control, string text, int x, int y, int w)
++    private void ConfigureButton(ActionButton control, string name, string text, int x, int w)
+     {
++        control.Name = name;
+         control.Text = text;
+-        control.FlatStyle = FlatStyle.Flat;
+-        control.FlatAppearance.BorderSize = 0;
+-        control.Cursor = Cursors.Hand;
+-        control.SetBounds(P(x), P(y), P(w), P(32));
+-        using (var path = Ui.Round(new RectangleF(0, 0, control.Width, control.Height), P(7))) control.Region = new Region(path);
+-        Controls.Add(control);
++        control.Font = bodyFont;
++        control.ScaleFactor = scale;
++        control.SetBounds(P(x), P(16), P(w), P(32));
++        footer.Controls.Add(control);
+     }
+-    private static void SelectChoice(ComboBox box, string key)
++    private static void SelectChoice(ThemedComboBox box, string key)
+     {
+         for (int i = 0; i < box.Items.Count; i++)
+             if (((Choice)box.Items[i]).Key == key) { box.SelectedIndex = i; return; }
+     }
+-    private string ThemeChoice { get { return dark.Checked ? "Dark" : system.Checked ? "System" : "Light"; } }
++    private string ThemeChoice { get { return Themes[themeChoice.SelectedIndex]; } }
+ 
+     private void ApplyPalette()
+     {
+         colors = Palette.For(ThemeChoice);
+-        BackColor = colors.Background;
++        BackColor = content.BackColor = colors.Background;
+         ForeColor = colors.Ink;
+-        foreach (Control control in Controls)
++        footer.BackColor = colors.Surface;
++        foreach (Control control in content.Controls)
+         {
+             control.BackColor = colors.Background;
+             control.ForeColor = colors.Ink;
+             var combo = control as ThemedComboBox;
+-            if (combo != null) { combo.BackColor = colors.Surface; combo.Colors = colors; }
++            if (combo != null) { combo.BackColor = colors.Background; combo.Colors = colors; }
+             var toggle = control as SwitchRow;
+             if (toggle != null) toggle.Colors = colors;
+-            var radio = control as RadioButton;
+-            if (radio != null) { radio.BackColor = radio.Checked ? colors.Selected : colors.Hover; radio.ForeColor = radio.Checked ? colors.Accent : colors.Muted; }
++            var segment = control as SegmentedChoice;
++            if (segment != null) segment.Colors = colors;
+             if (control is Label && control.Font == smallFont) control.ForeColor = colors.Muted;
+             control.Invalidate();
+         }
+         dismiss.Colors = colors;
+-        save.BackColor = colors.Accent;
+-        save.ForeColor = colors.Dark ? Color.FromArgb(20, 30, 42) : Color.White;
+-        cancel.BackColor = colors.Hover;
+-        quit.ForeColor = colors.Muted;
+-        barMenu.ForeColor = colors.Muted;
++        foreach (var button in new[] { save, cancel, barMenu })
++        {
++            button.Colors = colors;
++            button.BackColor = colors.Surface;
++            button.ForeColor = colors.Ink;
++            button.Invalidate();
++        }
+         if (formError != null) status.ForeColor = colors.Warning;
+-        Invalidate();
++        content.Invalidate();
++        footer.Invalidate();
++    }
++
++    private void SettingsChanged(object sender, EventArgs e)
++    {
++        if (sender == themeChoice) ApplyPalette();
++        UpdateDraftStatus();
++        ClearError();
++    }
++    private void UpdateDraftStatus()
++    {
++        int count = (cpuSwitch.Checked ? 1 : 0) + (gpuSwitch.Checked ? 1 : 0) + (memorySwitch.Checked ? 1 : 0) + (networkSwitch.Checked ? 1 : 0);
++        metricCount.Text = "已选择 " + count + " 项";
++        var selectedMonitor = monitor.SelectedItem as Choice;
++        context.Text = selectedMonitor == null ? "请选择停靠显示器" : selectedMonitor.Caption + " · 顶部停靠";
++        var selectedGpu = gpu.SelectedItem as Choice;
++        bool changed = ThemeChoice != original.Theme || Intervals[intervalChoice.SelectedIndex] != original.IntervalMs ||
++            (selectedMonitor != null && selectedMonitor.Key != original.MonitorId) ||
++            (gpu.Enabled && selectedGpu != null && selectedGpu.Key != original.GpuId) ||
++            cpuSwitch.Checked != original.ShowCpu || gpuSwitch.Checked != original.ShowGpu ||
++            memorySwitch.Checked != original.ShowMemory || networkSwitch.Checked != original.ShowNetwork ||
++            temperatureSwitch.Checked != original.ShowTemperature || chartSwitch.Checked != original.ShowCharts;
++        draftStatus.Text = changed ? "有未保存的更改" : "保存后应用";
+     }
+ 
+     public void UpdateReading(HardwareReading reading, string message)
+     {
+         lastReading = reading;
+         lastMessage = message;
+-        if (reading != null && reading.GpuIds != null && reading.GpuIds.Length != 0)
++        if (reading != null && reading.GpuIds != null)
+         {
+             string key = string.Join("|", reading.GpuIds);
+             if (key != gpuListKey)
+             {
+                 string desired = gpu.Enabled && gpu.SelectedItem != null ? ((Choice)gpu.SelectedItem).Key : original.GpuId;
+-                if (string.IsNullOrEmpty(desired)) desired = reading.ActiveGpuId;
+                 gpu.Items.Clear();
++                gpu.SelectedIndex = -1;
++                gpu.Items.Add(new Choice("", "自动选择"));
+                 for (int i = 0; i < reading.GpuIds.Length; i++) gpu.Items.Add(new Choice(reading.GpuIds[i], reading.GpuNames[i]));
+                 SelectChoice(gpu, desired);
+-                if (gpu.SelectedIndex < 0) SelectChoice(gpu, reading.ActiveGpuId);
++                if (gpu.SelectedIndex < 0)
++                {
++                    gpu.Items.Add(new Choice(desired, original.ShowGpu ? "所选显卡当前不可用" : "已保存显卡 · 采集未启用"));
++                    gpu.SelectedIndex = gpu.Items.Count - 1;
++                }
+                 gpu.Enabled = true;
+                 gpuListKey = key;
+             }
+         }
+-        if (formError != null) { status.Text = formError; status.ForeColor = colors.Warning; return; }
++        if (formError != null) { ShowError(formError); return; }
+         status.ForeColor = colors.Muted;
+         if (!string.IsNullOrEmpty(message)) status.Text = message;
+-        else if (reading == null) status.Text = "正在读取硬件。监控栏保持可用，设置将在保存后生效。";
+-        else status.Text = "CPU 温度：" + (reading.CpuTemperature.HasValue ? reading.CpuTemperature.Value.ToString("0") + " °C" :
+-            (!cpuSwitch.Checked || !temperatureSwitch.Checked ? "未启用" : "当前会话未读取到有效温度")) +
+-            "\nGPU：" + (string.IsNullOrEmpty(reading.ActiveGpuName) ? reading.GpuStatus : reading.ActiveGpuName +
+-                (reading.GpuLoad.HasValue ? (reading.GpuStatus.StartsWith("D3D", StringComparison.Ordinal) ? " · 最忙引擎" : " · 核心使用率") : " · 负载不可读"));
++        else if (reading == null) status.Text = "正在读取硬件。横条保持可用。";
++        else
++        {
++            string cpuText = !original.ShowCpu || !original.ShowTemperature ? "CPU 温度采集未启用。" :
++                reading.CpuTemperature.HasValue ? "CPU 温度 " + reading.CpuTemperature.Value.ToString("0") + " °C。" : "CPU 温度暂不可读，横条显示「—」。";
++            string gpuText;
++            if (!original.ShowGpu) gpuText = "GPU 采集未启用。";
++            else if (string.IsNullOrEmpty(reading.ActiveGpuName)) gpuText = "GPU：" + reading.GpuStatus;
++            else gpuText = "GPU：" + (reading.GpuLoad.HasValue ?
++                (reading.GpuStatus.StartsWith("D3D", StringComparison.Ordinal) ? "最忙引擎负载可读" : "核心负载可读") : "负载不可读") +
++                " · " + (reading.GpuTemperature.HasValue ? "温度可读" : "温度不可读");
++            status.Text = cpuText + "\n" + gpuText;
++            status.AccessibleDescription = reading.CpuTemperatureStatus + "\n" + reading.GpuStatus;
++        }
++        status.AccessibleName = "读取状态：" + status.Text;
++        if (reading == null || !string.IsNullOrEmpty(message)) status.AccessibleDescription = status.Text;
+     }
+ 
+-    private void ShowError(string message) { formError = message; status.Text = message; status.ForeColor = colors.Warning; }
++    private void ShowError(string message)
++    {
++        formError = message; status.Text = message; status.ForeColor = colors.Warning;
++        status.AccessibleName = "设置错误：" + message; status.AccessibleDescription = message;
++    }
+     private void ClearError() { formError = null; UpdateReading(lastReading, lastMessage); }
+ 
+     private void Save(object sender, EventArgs e)
+@@ -236,7 +317,7 @@ internal sealed class SettingsForm : Form
+         ClearError();
+         var next = original.Copy();
+         next.Theme = ThemeChoice;
+-        next.IntervalMs = int.Parse(((Choice)interval.SelectedItem).Key);
++        next.IntervalMs = Intervals[intervalChoice.SelectedIndex];
+         if (monitor.SelectedItem == null) { ShowError("请选择一块已连接的显示器。"); return; }
+         next.MonitorId = ((Choice)monitor.SelectedItem).Key;
+         if (gpu.Enabled && gpu.SelectedItem != null) next.GpuId = ((Choice)gpu.SelectedItem).Key;
+@@ -244,7 +325,12 @@ internal sealed class SettingsForm : Form
+         next.ShowMemory = memorySwitch.Checked; next.ShowNetwork = networkSwitch.Checked;
+         next.ShowTemperature = temperatureSwitch.Checked; next.ShowCharts = chartSwitch.Checked;
+         try { next.Validate(); }
+-        catch (ArgumentException error) { ShowError(error.Message); return; }
++        catch (ArgumentException error)
++        {
++            ShowError(error.Message);
++            if (!next.ShowCpu && !next.ShowGpu && !next.ShowMemory && !next.ShowNetwork) cpuSwitch.Focus();
++            return;
++        }
+         try { apply(next); }
+         catch (IOException error) { ShowError("设置未保存：" + error.Message); return; }
+         catch (UnauthorizedAccessException error) { ShowError("无法写入设置：" + error.Message); return; }
+@@ -257,20 +343,32 @@ internal sealed class SettingsForm : Form
+         Native.ReleaseCapture();
+         Native.SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero);
+     }
+-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Y < P(100)) DragWindow(this, e); }
+-    protected override void OnPaint(PaintEventArgs e)
++    private void DragHeader(object sender, MouseEventArgs e)
+     {
+-        base.OnPaint(e);
++        if (e.Y - content.AutoScrollPosition.Y < P(88)) DragWindow(sender, e);
++    }
++    private void PaintContent(object sender, PaintEventArgs e)
++    {
++        var g = e.Graphics;
++        g.TranslateTransform(content.AutoScrollPosition.X, content.AutoScrollPosition.Y);
++        using (var pen = new Pen(colors.Line))
++        {
++            foreach (int y in new[] { 228, 443, 506 }) g.DrawLine(pen, P(24), P(y), P(416), P(y));
++            g.DrawLine(pen, P(220), P(459), P(220), P(483));
++        }
++        using (var shape = Ui.Round(new RectangleF(P(24), P(25), P(34), P(34)), P(10)))
++        using (var brush = new SolidBrush(colors.Surface))
+         using (var pen = new Pen(colors.Line))
+         {
+-            e.Graphics.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
+-            e.Graphics.DrawLine(pen, P(36), P(258), P(559), P(258));
+-            e.Graphics.DrawLine(pen, P(36), P(548), P(559), P(548));
++            g.FillPath(brush, shape);
++            g.DrawPath(pen, shape);
+         }
++        Ui.Icon(g, "pulse", colors.Ink, P(31), P(32), P(20));
++        Ui.Icon(g, "info", colors.Muted, P(24), P(642), P(13));
+     }
+     protected override void WndProc(ref Message message)
+     {
+-        if (message.Msg == 0x1A && colors != null && system.Checked) ApplyPalette();
++        if (message.Msg == 0x1A && colors != null && themeChoice.SelectedIndex == 2) ApplyPalette();
+         base.WndProc(ref message);
+     }
+     protected override void Dispose(bool disposing)
+diff --git "a/SideStrip\\releases\\v0.2-before-redesign\\SideStrip.cs" "b/SideStrip\\SideStrip.cs"
+index 9d1b9f2..29db864 100644
+--- "a/SideStrip\\releases\\v0.2-before-redesign\\SideStrip.cs"
++++ "b/SideStrip\\SideStrip.cs"
+@@ -131,17 +131,17 @@ internal sealed class MonitorBar : Form
+     private readonly AutoResetEvent wake = new AutoResetEvent(false);
+     private Work requestedWork;
+     private readonly Queue<double> cpuHistory = new Queue<double>(), gpuHistory = new Queue<double>();
+-    private readonly GlyphButton preferences = new GlyphButton { SettingsGlyph = true }, exit = new GlyphButton();
++    private readonly GlyphButton preferences = new GlyphButton { SettingsGlyph = true }, exit = new GlyphButton { Glyph = "more" };
+     private readonly ToolTip tip = new ToolTip();
+     private readonly NotifyIcon tray = new NotifyIcon();
+-    private readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
++    private readonly ContextMenuStrip trayMenu = new ContextMenuStrip { ShowImageMargin = false, Padding = new Padding(5), AutoClose = true };
+     private readonly ToolStripMenuItem visibilityItem = new ToolStripMenuItem("隐藏监控栏");
+     private readonly Icon trayIcon;
+     private readonly Font label = new Font("Microsoft YaHei UI", 10, FontStyle.Regular, GraphicsUnit.Pixel);
+-    private readonly Font value = new Font("Segoe UI", 21, FontStyle.Regular, GraphicsUnit.Pixel);
+-    private readonly Font networkValue = new Font("Segoe UI", 15, FontStyle.Regular, GraphicsUnit.Pixel);
+-    private readonly Font small = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+-    private readonly Font brand = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
++    private readonly Font value = new Font("Segoe UI", 26, FontStyle.Regular, GraphicsUnit.Pixel);
++    private readonly Font networkValue = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel);
++    private readonly Font small = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Regular, GraphicsUnit.Pixel);
++    private readonly Font unit = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+     private AppSettings settings;
+     private Palette colors;
+     private SettingsForm settingsForm;
+@@ -169,12 +169,12 @@ internal sealed class MonitorBar : Form
+         DoubleBuffered = true;
+         Bounds = new Rectangle(screen.Bounds.Left, screen.Bounds.Top, screen.Bounds.Width, 72);
+         preferences.AccessibleName = "打开 SideStrip 设置";
+-        exit.AccessibleName = "退出监控并恢复屏幕空间";
++        exit.AccessibleName = "SideStrip 菜单：隐藏、恢复或退出";
+         preferences.TabIndex = 0; exit.TabIndex = 1;
+         preferences.Click += delegate { OpenSettings(); };
+-        exit.Click += delegate { Close(); };
++        exit.Click += delegate { trayMenu.Show(exit, new Point(0, exit.Height)); };
+         tip.SetToolTip(preferences, "偏好设置");
+-        tip.SetToolTip(exit, "退出 SideStrip · 恢复屏幕空间");
++        tip.SetToolTip(exit, "SideStrip 菜单 · 隐藏或退出");
+         Controls.Add(preferences); Controls.Add(exit);
+         trayIcon = CreateTrayIcon();
+         tray.Icon = trayIcon;
+@@ -235,8 +235,9 @@ internal sealed class MonitorBar : Form
+             var r = data.Bounds;
+             if (!Native.SetWindowPos(Handle, new IntPtr(fullscreen ? -2 : -1), r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x10))
+                 throw new Win32Exception(Marshal.GetLastWin32Error(), "无法定位顶部停靠栏。");
+-            preferences.SetBounds(ClientSize.Width - P(76), P(21), P(30), P(30));
+-            exit.SetBounds(ClientSize.Width - P(40), P(21), P(30), P(30));
++            preferences.SetBounds(ClientSize.Width - P(78), P(20), P(32), P(32));
++            exit.SetBounds(ClientSize.Width - P(42), P(20), P(32), P(32));
++            preferences.ScaleFactor = exit.ScaleFactor = scale;
+             Invalidate();
+         }
+         finally { positioning = false; }
+@@ -310,10 +311,13 @@ internal sealed class MonitorBar : Form
+     private void UpdateColors()
+     {
+         colors = Palette.For(settings.Theme);
+-        BackColor = colors.Background;
++        BackColor = colors.Bar;
+         ForeColor = colors.Ink;
+         preferences.Colors = exit.Colors = colors;
+-        preferences.BackColor = exit.BackColor = colors.Background;
++        preferences.BackColor = exit.BackColor = colors.Bar;
++        trayMenu.BackColor = colors.Background;
++        trayMenu.ForeColor = colors.Ink;
++        trayMenu.Renderer = new ToolStripProfessionalRenderer(new MenuPalette(colors));
+         preferences.Invalidate(); exit.Invalidate();
+         Invalidate();
+     }
+@@ -441,7 +445,7 @@ internal sealed class MonitorBar : Form
+             wake.Set();
+             if (!worker.IsBusy) { worker.Dispose(); wake.Dispose(); }
+             tray.Dispose(); trayMenu.Dispose(); trayIcon.Dispose(); tip.Dispose();
+-            label.Dispose(); value.Dispose(); networkValue.Dispose(); small.Dispose(); brand.Dispose();
++            label.Dispose(); value.Dispose(); networkValue.Dispose(); small.Dispose(); unit.Dispose();
+         }
+         base.Dispose(disposing);
+     }
+@@ -449,84 +453,73 @@ internal sealed class MonitorBar : Form
+     protected override void OnPaint(PaintEventArgs e)
+     {
+         base.OnPaint(e);
+-        var g = e.Graphics;
+-        g.ScaleTransform(scale, scale);
+-        g.SmoothingMode = SmoothingMode.AntiAlias;
+-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+-        float width = ClientSize.Width / scale;
+-        bool compact = width < 660;
+-        float start = compact ? 48 : 118;
+-        Ui.Pulse(g, colors.Accent, 17, 21, 0.8f);
+-        if (!compact)
++        var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
++        g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
++        float width=ClientSize.Width/scale,start=54;
++        Ui.Pulse(g,samplingError==null?colors.Ink:colors.Warning,17,24,0.83f);
++        int count=(settings.ShowCpu?1:0)+(settings.ShowGpu?1:0)+(settings.ShowMemory?1:0)+(settings.ShowNetwork?1:0);
++        float segment=(width-start-88)/count,x=start;
++        if(settings.ShowCpu)
+         {
+-            Ui.Text(g, "SideStrip", brand, colors.Ink, new RectangleF(47, 21, 66, 20));
+-            Ui.Text(g, samplingError == null ? "实时监控" : "采集暂停", small, samplingError == null ? colors.Muted : colors.Warning, new RectangleF(18, 48, 96, 16));
++            Metric(g,x,segment,"CPU",reading!=null&&reading.Ready?reading.Cpu.ToString("0"):"—",
++                reading!=null&&reading.Ready?"%":"",settings.ShowTemperature?Temperature(reading==null?null:reading.Hardware.CpuTemperature):null,cpuHistory);
++            x+=segment;
+         }
+-        int count = (settings.ShowCpu ? 1 : 0) + (settings.ShowGpu ? 1 : 0) + (settings.ShowMemory ? 1 : 0) + (settings.ShowNetwork ? 1 : 0);
+-        float segment = (width - start - 88) / count;
+-        float x = start;
+-        if (settings.ShowCpu)
++        if(settings.ShowGpu)
+         {
+-            string detail = settings.ShowTemperature ? Temperature(reading == null ? null : reading.Hardware.CpuTemperature) : "处理器使用率";
+-            Metric(g, x, segment, "CPU", reading != null && reading.Ready ? reading.Cpu.ToString("0") + "%" : "—", detail, cpuHistory);
+-            x += segment;
++            bool valid=reading!=null&&reading.Hardware.GpuLoad.HasValue;
++            Metric(g,x,segment,"GPU",valid?reading.Hardware.GpuLoad.Value.ToString("0"):"—",valid?"%":"",
++                settings.ShowTemperature?Temperature(reading==null?null:reading.Hardware.GpuTemperature):null,gpuHistory);
++            x+=segment;
+         }
+-        if (settings.ShowGpu)
++        if(settings.ShowMemory)
+         {
+-            string number = reading != null && reading.Hardware.GpuLoad.HasValue ? reading.Hardware.GpuLoad.Value.ToString("0") + "%" : "—";
+-            string detail = settings.ShowTemperature ? Temperature(reading == null ? null : reading.Hardware.GpuTemperature) : "图形处理器";
+-            Metric(g, x, segment, "GPU", number, detail, gpuHistory);
+-            x += segment;
++            Divider(g,x);
++            Ui.Text(g,"内存",label,colors.Muted,new RectangleF(x+15,13,segment-24,18));
++            if(reading!=null)RightText(g,(reading.UsedGiB/reading.TotalGiB*100).ToString("0")+"%",small,colors.Muted,new RectangleF(x+65,13,segment-79,18));
++            float used=Number(g,x+14,31,segment-24,reading==null?"—":reading.UsedGiB.ToString("0.0"),value);
++            if(reading!=null)Ui.Text(g,"/ "+reading.TotalGiB.ToString("0.0")+" GiB",unit,colors.Muted,new RectangleF(x+15+used,46,Math.Max(0,segment-used-24),18));
++            x+=segment;
+         }
+-        if (settings.ShowMemory)
++        if(settings.ShowNetwork)
+         {
+-            string number = reading == null ? "—" : reading.UsedGiB.ToString("0.0") + " GiB";
+-            string detail = reading == null ? "正在读取" : (reading.UsedGiB / reading.TotalGiB * 100).ToString("0") + "% · 共 " + reading.TotalGiB.ToString("0.0") + " GiB";
+-            Metric(g, x, segment, "内存", number, detail, null);
+-            x += segment;
++            Divider(g,x);
++            Ui.Text(g,"网络",label,colors.Muted,new RectangleF(x+15,13,44,18));
++            if(reading!=null&&reading.Ready)RightText(g,"↑ "+Samples.Rate(reading.Upload),small,colors.Muted,new RectangleF(x+52,13,segment-63,18));
++            Ui.Text(g,"↓",unit,colors.Muted,new RectangleF(x+15,41,13,18));
++            string rate=reading!=null&&reading.Ready?Samples.Rate(reading.Download):"—";
++            int space=rate.IndexOf(' ');string amount=space<0?rate:rate.Substring(0,space),suffix=space<0?"":rate.Substring(space+1);
++            float used=Number(g,x+28,35,segment-38,amount,networkValue);
++            Ui.Text(g,suffix,unit,colors.Muted,new RectangleF(x+30+used,44,Math.Max(0,segment-used-39),18));
+         }
+-        if (settings.ShowNetwork)
+-        {
+-            Divider(g, x);
+-            Ui.Text(g, "网络", label, colors.Muted, new RectangleF(x + 14, 9, segment - 20, 16));
+-            Arrow(g, x + 17, 33, true);
+-            Arrow(g, x + 17, 55, false);
+-            Ui.Text(g, reading != null && reading.Ready ? Samples.Rate(reading.Download) : "—", networkValue, colors.Ink, new RectangleF(x + 30, 25, segment - 35, 23));
+-            Ui.Text(g, reading != null && reading.Ready ? Samples.Rate(reading.Upload) : "—", networkValue, colors.Muted, new RectangleF(x + 30, 47, segment - 35, 23));
+-        }
+-        using (var pen = new Pen(colors.Line, 1 / scale)) g.DrawLine(pen, 0, 72 - 1 / scale, width, 72 - 1 / scale);
+-    }
+-    private static string Temperature(float? temperature)
+-    {
+-        return temperature.HasValue ? temperature.Value.ToString("0") + " °C" : "温度 —";
++        using(var pen=new Pen(colors.Line,1/scale))g.DrawLine(pen,0,72-1/scale,width,72-1/scale);
+     }
+-    private void Metric(Graphics g, float x, float width, string title, string number, string detail, Queue<double> history)
++    private static string Temperature(float? number){return number.HasValue?number.Value.ToString("0")+" °C":"— °C";}
++    private float Number(Graphics g,float x,float y,float width,string text,Font font)
+     {
+-        Divider(g, x);
+-        Ui.Text(g, title, label, colors.Muted, new RectangleF(x + 14, 9, width - 20, 17));
+-        Ui.Text(g, number, value, colors.Ink, new RectangleF(x + 14, 25, width - 20, 28));
+-        Ui.Text(g, detail, small, colors.Muted, new RectangleF(x + 14, 53, width - 20, 16));
+-        if (history == null || !settings.ShowCharts || history.Count < 2 || width < 145) return;
+-        var data = history.ToArray();
+-        float graphWidth = Math.Min(74, width - 87), graphX = x + width - graphWidth - 10;
+-        var points = new PointF[data.Length];
+-        for (int i = 0; i < data.Length; i++) points[i] = new PointF(graphX + i * graphWidth / (data.Length - 1), 44 - (float)data[i] * 0.19f);
+-        using (var pen = new Pen(colors.Accent, 1.25f)) g.DrawLines(pen, points);
++        Ui.Text(g,text,font,colors.Ink,new RectangleF(x,y,width,35));
++        return g.MeasureString(text,font,1000,StringFormat.GenericTypographic).Width;
+     }
+-    private void Divider(Graphics g, float x)
++    private static void RightText(Graphics g,string text,Font font,Color color,RectangleF bounds)
+     {
+-        using (var pen = new Pen(colors.Line, 1 / scale)) g.DrawLine(pen, x, 17, x, 55);
++        using(var brush=new SolidBrush(color))using(var format=new StringFormat(StringFormat.GenericTypographic))
++        {format.Alignment=StringAlignment.Far;format.FormatFlags=StringFormatFlags.NoWrap;format.Trimming=StringTrimming.EllipsisCharacter;g.DrawString(text,font,brush,bounds,format);}
+     }
+-    private void Arrow(Graphics g, float x, float y, bool down)
++    private void Metric(Graphics g,float x,float width,string title,string text,string suffix,string detail,Queue<double> history)
+     {
+-        float sign = down ? 1 : -1;
+-        using (var pen = new Pen(colors.Muted, 1.2f))
+-        {
+-            g.DrawLine(pen, x, y - 4 * sign, x, y + 4 * sign);
+-            g.DrawLine(pen, x - 3, y + sign, x, y + 4 * sign);
+-            g.DrawLine(pen, x + 3, y + sign, x, y + 4 * sign);
+-        }
++        Divider(g,x);
++        Ui.Text(g,title,label,colors.Muted,new RectangleF(x+15,13,45,18));
++        if(detail!=null)RightText(g,detail,small,colors.Muted,new RectangleF(x+60,13,width-74,18));
++        float used=Number(g,x+14,31,width-24,text,value);
++        Ui.Text(g,suffix,unit,colors.Muted,new RectangleF(x+16+used,46,22,18));
++        if(!settings.ShowCharts||history.Count<2||width<144)return;
++        var data=history.ToArray();float graphWidth=Math.Min(50,width-102),graphX=x+width-graphWidth-13;
++        var points=new PointF[data.Length];
++        for(int i=0;i<data.Length;i++)points[i]=new PointF(graphX+i*graphWidth/(data.Length-1),54-(float)data[i]*0.19f);
++        using(var pen=new Pen(colors.Accent,1.25f)){pen.LineJoin=LineJoin.Round;g.DrawLines(pen,points);}
+     }
++    private void Divider(Graphics g,float x)
++    {using(var pen=new Pen(colors.Line,1/scale))g.DrawLine(pen,x,16,x,57);}
+     private static Icon CreateTrayIcon()
+     {
+         using (var bitmap = new Bitmap(32, 32))

@@ -1,0 +1,11 @@
+# The build pipeline verifies source files by SHA-256 (verification/v0.6/build-manifest.json),
+# so checkouts must stay byte-identical: normalize text to LF and never rewrite line endings.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.exe binary
+*.dll binary
+*.zip binary
+*.ort binary
+*.pma binary

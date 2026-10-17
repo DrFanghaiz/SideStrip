@@ -1,0 +1,348 @@
+{
+  "Timestamp": "2026-10-14T22:33:24.4559247+08:00",
+  "ProcessId": 32308,
+  "BinarySHA256": "6C51EE425C783347117F8D8DC0FE7AD26DD22C57152A09A0D2EB06AFAE1D9FA0",
+  "SamplingChecksPassed": 24,
+  "ComparisonPassed": 8,
+  "Failed": 0,
+  "Skipped": 0,
+  "Normal": {
+    "Timestamp": "2026-10-14T22:28:34.124961+08:00",
+    "Elevated": false,
+    "Total": 110,
+    "Readable": 89,
+    "Unavailable": 21,
+    "Permission": "PawnIO 已安装；设备访问被拒绝（Win32 5，普通会话；可用管理员权限重新启动后验证）",
+    "CpuTemperature": null
+  },
+  "Administrator": {
+    "Timestamp": "2026-10-14T22:29:41.0674903+08:00",
+    "Elevated": true,
+    "Total": 209,
+    "Readable": 209,
+    "Unavailable": 0,
+    "Permission": "PawnIO 设备可访问（管理员会话）",
+    "CpuTemperature": 58,
+    "CpuTemperatureSource": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Package [/intelcpu/0/temperature/8]",
+    "Clocks": [
+      {
+        "Id": "/intelcpu/0/clock/1",
+        "Name": "CPU Core #1",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #1 [/intelcpu/0/clock/1]",
+        "Value": 3993.6
+      },
+      {
+        "Id": "/intelcpu/0/clock/2",
+        "Name": "CPU Core #2",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #2 [/intelcpu/0/clock/2]",
+        "Value": 3993.6
+      },
+      {
+        "Id": "/intelcpu/0/clock/3",
+        "Name": "CPU Core #3",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #3 [/intelcpu/0/clock/3]",
+        "Value": 3993.6
+      },
+      {
+        "Id": "/intelcpu/0/clock/4",
+        "Name": "CPU Core #4",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #4 [/intelcpu/0/clock/4]",
+        "Value": 3993.6
+      },
+      {
+        "Id": "/intelcpu/0/clock/5",
+        "Name": "CPU Core #5",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #5 [/intelcpu/0/clock/5]",
+        "Value": 3993.6
+      },
+      {
+        "Id": "/intelcpu/0/clock/6",
+        "Name": "CPU Core #6",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Clock",
+        "Unit": "MHz",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Core #6 [/intelcpu/0/clock/6]",
+        "Value": 3993.6
+      }
+    ],
+    "Power": [
+      {
+        "Id": "/intelcpu/0/power/0",
+        "Name": "CPU Package",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Power",
+        "Unit": "W",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Package [/intelcpu/0/power/0]",
+        "Value": 39.0386467
+      },
+      {
+        "Id": "/intelcpu/0/power/1",
+        "Name": "CPU Cores",
+        "Group": "CPU",
+        "HardwareName": "12th Gen Intel Core i5-12400F",
+        "HardwareId": "/intelcpu/0",
+        "SensorType": "Power",
+        "Unit": "W",
+        "Status": "可读",
+        "Source": "LibreHardwareMonitor · 12th Gen Intel Core i5-12400F · CPU Cores [/intelcpu/0/power/1]",
+        "Value": 31.0855427
+      }
+    ]
+  },
+  "RecoveredSensors": [
+    {
+      "Id": "/intelcpu/0/temperature/0",
+      "Name": "Core Max",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 60,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/1",
+      "Name": "Core Average",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 54,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/2",
+      "Name": "CPU Core #1",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 51,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/3",
+      "Name": "CPU Core #2",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 55,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/4",
+      "Name": "CPU Core #3",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 60,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/5",
+      "Name": "CPU Core #4",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 52,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/6",
+      "Name": "CPU Core #5",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 55,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/7",
+      "Name": "CPU Core #6",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 51,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/8",
+      "Name": "CPU Package",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 58,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/9",
+      "Name": "CPU Core #1 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 49,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/10",
+      "Name": "CPU Core #2 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 45,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/11",
+      "Name": "CPU Core #3 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 40,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/12",
+      "Name": "CPU Core #4 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 48,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/13",
+      "Name": "CPU Core #5 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 45,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/temperature/14",
+      "Name": "CPU Core #6 Distance to TjMax",
+      "Type": "Temperature",
+      "Before": null,
+      "After": 49,
+      "Unit": "°C"
+    },
+    {
+      "Id": "/intelcpu/0/clock/1",
+      "Name": "CPU Core #1",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    },
+    {
+      "Id": "/intelcpu/0/clock/2",
+      "Name": "CPU Core #2",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    },
+    {
+      "Id": "/intelcpu/0/clock/3",
+      "Name": "CPU Core #3",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    },
+    {
+      "Id": "/intelcpu/0/clock/4",
+      "Name": "CPU Core #4",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    },
+    {
+      "Id": "/intelcpu/0/clock/5",
+      "Name": "CPU Core #5",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    },
+    {
+      "Id": "/intelcpu/0/clock/6",
+      "Name": "CPU Core #6",
+      "Type": "Clock",
+      "Before": null,
+      "After": 3993.6,
+      "Unit": "MHz"
+    }
+  ],
+  "Checks": [
+    {
+      "Name": "Normal and administrator sampling checks",
+      "Passed": true
+    },
+    {
+      "Name": "Administrator token and PawnIO access",
+      "Passed": true
+    },
+    {
+      "Name": "CPU package temperature has value and source",
+      "Passed": true
+    },
+    {
+      "Name": "Six CPU core clocks are positive",
+      "Passed": true
+    },
+    {
+      "Name": "CPU package and core power are positive",
+      "Passed": true
+    },
+    {
+      "Name": "All previously null sensors now return a value",
+      "Passed": true
+    },
+    {
+      "Name": "Replacement process owns the visible AppBar",
+      "Passed": true
+    },
+    {
+      "Name": "Original preference values unchanged after normalizing missing/default MetricStyles",
+      "Passed": true
+    }
+  ],
+  "ConfigurationUnchanged": true,
+  "Commands": [
+    "csc.exe /target:exe /platform:x64 /optimize+ /warnaserror+ /langversion:5 HardwareSensors.cs verification/v0.4/sensors/checks.cs",
+    "checks.exe <pinned-runtime> <normal-output>",
+    "pwsh.exe -NoProfile -File run-elevated.ps1 (RunAs)",
+    "checks.exe <pinned-runtime> <elevated-output>",
+    "Inspect.exe elevated-bar.json --capture-bar"
+  ],
+  "Limits": [
+    "Only current samples, no sustained load or long-duration stability test.",
+    "Zero-valued readings such as CPU Memory/Platform power are not independently validated.",
+    "Elevated restart used one explicitly authorized diagnostic runner; the in-app restart button and UAC cancellation path were not exercised.",
+    "209 refers only to LHM sensors, not the complete application catalogue including Windows metrics."
+  ],
+  "ConfigurationBytesUnchanged": false,
+  "ConfigurationNote": "During the normal session, settings were saved at 22:28:48 and an empty MetricStyles object was added. Theme, monitor, GPU, interval, ordered metric IDs and all display preferences are unchanged. The first byte-level comparison failure is retained separately."
+}

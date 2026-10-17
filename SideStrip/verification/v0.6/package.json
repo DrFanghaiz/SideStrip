@@ -1,0 +1,12 @@
+{
+  "Timestamp": "2026-10-14T23:28:18.1006202+08:00",
+  "Path": "E:\\Projects\\QQ wfii monitor\\SideStrip\\SideStrip-v0.6.zip",
+  "Bytes": 3257579,
+  "SHA256": "ED811A11023791BE78EFC0CE439364212845BCCAE92011EF6869C8004EE4C166",
+  "Entries": 89,
+  "RuntimeDLLs": 9,
+  "BinarySHA256": "56CDD6A0200819D80A700466EFF282326B4227D46B50ECEA21F243D1C6F793FF",
+  "RequiredEntriesPresent": true,
+  "EvidencePassed": 8,
+  "Failed": 0
+}

@@ -1,0 +1,26 @@
+# ---- Build outputs ----
+SideStrip/bin/
+SideStrip/bin-*/
+
+# ---- Packaged release snapshots and archives ----
+SideStrip/dist/
+SideStrip/releases/
+*.zip
+
+# ---- Verification: browser profile and compiled test harnesses ----
+SideStrip/verification/edge-profile/
+SideStrip/verification/**/settings-build/
+SideStrip/verification/**/layout-checks-runtime/
+SideStrip/verification/**/compact-checks-runtime/
+SideStrip/verification/**/settings-checks-runtime/
+SideStrip/verification/**/*.exe
+SideStrip/verification/**/*.dll
+
+# ---- Downloaded third-party research material ----
+SideStrip/research/LiteMonitor/official-v1.3.6/
+SideStrip/research/LiteMonitor/source/
+
+# ---- Misc ----
+*.pid
+Thumbs.db
+desktop.ini

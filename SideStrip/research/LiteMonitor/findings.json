@@ -1,0 +1,124 @@
+{
+  "date": "2026-10-14",
+  "target": "LiteMonitor",
+  "repository": "https://github.com/Diorser/LiteMonitor",
+  "commit": "169e90a2ccaa68ca29d0b549d10c6c59634c1b49",
+  "declaredProjectVersion": "1.3.6",
+  "method": [
+    "Official website and published screenshot",
+    "Pinned public source inspection",
+    "Two independent source reviews",
+    "Microsoft memory API documentation"
+  ],
+  "rea": {
+    "skill": "https://github.com/morluto/rea/blob/main/.agents/skills/reverse-engineer-anything/SKILL.md",
+    "route": "Complete source repository: ordinary repository analysis; no REA engine installed or used."
+  },
+  "confirmed": [
+    {
+      "topic": "Permissions",
+      "fact": "Main executable requests requireAdministrator; UI and hardware collector run in that main process.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/app.manifest#L19",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/LiteMonitor.csproj#L11",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/Program.cs#L88",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/UIController.cs#L43"
+      ],
+      "proposal": "Add precise access/driver diagnostics and an optional administrator restart to SideStrip; a split-privilege helper would be our separate design."
+    },
+    {
+      "topic": "Metric configuration",
+      "fact": "Logical common metrics map to hardware sensors; label configuration supports user-defined full and short labels.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/SensorMatcher.cs#L24",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/Core/MetricLabelResolver.cs#L11",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/Core/Settings.cs#L262"
+      ],
+      "proposal": "Common metrics plus advanced sensor catalogue, visible device/source/unit/status, per-ID short labels and precision."
+    },
+    {
+      "topic": "Compact rendering",
+      "fact": "Graphics-based NoPadding text measurement, sample-width reservation, label/value alignment and layout signatures.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/HorizontalLayout.cs#L220",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/HorizontalRenderer.cs#L73"
+      ],
+      "proposal": "Retain SideStrip 0.4.1 measurement and expansion; add explicit formatting options and an estimated row/height preview."
+    },
+    {
+      "topic": "Sampling",
+      "fact": "Conditional hardware groups/device selection, cached sensor/value lookup, disabled LHM histories; separate software history logging also exists.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareMonitor.cs#L197",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareMonitor.cs#L612",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/HardwareValueProvider.cs#L190"
+      ],
+      "proposal": "Potential per-device/multi-rate sampling, with elapsed-time scheduling and stale-data states; no need to rebuild existing SideStrip group gating."
+    },
+    {
+      "topic": "FPS",
+      "fact": "PresentMon-based external process starts on demand and is stopped when unused; process selection chooses a high-FPS candidate, not an established foreground-game guarantee.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/FpsCounter.cs#L150",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/FpsCounter.cs#L258",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/FpsCounter.cs#L303"
+      ],
+      "proposal": "Optional FPS collection with explicit target app, stopped when disabled, separately measured resource overhead."
+    },
+    {
+      "topic": "Window placement",
+      "fact": "Windows 11 taskbar implementation attaches through SetParent; horizontal layout has one/two-row modes and accumulates width.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/Helpers/TaskbarStrategyWin11.cs#L26",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/UIController.cs#L380",
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/UI/HorizontalLayout.cs#L89"
+      ],
+      "proposal": "Retain SideStrip top AppBar reservation and screen-width-driven wrapping."
+    }
+  ],
+  "avoid": [
+    {
+      "topic": "Working-set trimming",
+      "fact": "Scheduled GC/EmptyWorkingSet and explicit all-process memory cleaning are implemented.",
+      "sources": [
+        "https://github.com/Diorser/LiteMonitor/blob/169e90a2ccaa68ca29d0b549d10c6c59634c1b49/src/System/HardwareServices/SystemOptimizer.cs#L79",
+        "https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-emptyworkingset",
+        "https://learn.microsoft.com/en-us/windows/win32/memory/working-set"
+      ],
+      "reason": "Lower resident working set does not establish lower committed allocation or total resource cost."
+    },
+    {
+      "topic": "Feature scope",
+      "features": [
+        "History graphs/logging",
+        "Continuous value smoothing",
+        "Web server",
+        "Weather/stock plugins",
+        "All-process memory cleaning"
+      ],
+      "reason": "Not required for the user's compact always-visible low-overhead monitor."
+    },
+    {
+      "topic": "Ambiguous display",
+      "features": [
+        "Silently treating GPU hotspot/VR temperatures as core temperature",
+        "Dropping /s by default",
+        "Marking high FPS/frequency as generic alarms"
+      ],
+      "reason": "Maintain explicit sensor semantics and clear units."
+    }
+  ],
+  "priorities": [
+    "Permission diagnostics and optional elevation entry",
+    "Common metric layer and actual sensor source",
+    "Short-label/precision editing and predicted row count",
+    "Measure before per-device/multi-rate optimization",
+    "Optional FPS collector if requested"
+  ],
+  "limits": [
+    "No LiteMonitor binary was executed, no driver or REA engine installed, no runtime CPU/memory comparison performed.",
+    "Official screenshot can predate the pinned source. No claim that it is the current shipped binary.",
+    "README declares MIT; no standalone root license file was present in the inspected tree; direct code/dependency reuse needs provenance and applicable notices.",
+    "SideStrip production code and preferences were not changed."
+  ]
+}
