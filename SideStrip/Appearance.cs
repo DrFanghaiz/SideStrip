@@ -19,15 +19,15 @@ internal sealed class Palette
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
         return dark ? new Palette {
-            Dark = true, Background = Color.FromArgb(28,27,24), Surface = Color.FromArgb(36,34,30), Bar = Color.FromArgb(22,21,18),
-            Ink = Color.FromArgb(243,239,231), Muted = Color.FromArgb(166,160,150), Line = Color.FromArgb(56,53,47),
-            Accent = Color.FromArgb(232,161,136), Action = Color.FromArgb(190,87,51), Hover = Color.FromArgb(46,43,39),
-            Selected = Color.FromArgb(74,69,61), SwitchOff = Color.FromArgb(90,85,76), Warning = Color.FromArgb(240,164,143)
+            Dark = true, Background = Color.FromArgb(28,28,30), Surface = Color.FromArgb(44,44,46), Bar = Color.FromArgb(0,0,0),
+            Ink = Color.FromArgb(245,245,247), Muted = Color.FromArgb(152,152,157), Line = Color.FromArgb(56,56,58),
+            Accent = Color.FromArgb(10,132,255), Action = Color.FromArgb(10,132,255), Hover = Color.FromArgb(58,58,60),
+            Selected = Color.FromArgb(72,72,74), SwitchOff = Color.FromArgb(90,90,94), Warning = Color.FromArgb(255,69,58)
         } : new Palette {
-            Background = Color.FromArgb(245,242,236), Surface = Color.White, Bar = Color.FromArgb(252,250,246),
-            Ink = Color.FromArgb(31,29,25), Muted = Color.FromArgb(107,102,92), Line = Color.FromArgb(229,223,211),
-            Accent = Color.FromArgb(180,81,46), Action = Color.FromArgb(180,81,46), Hover = Color.FromArgb(236,231,221),
-            Selected = Color.White, SwitchOff = Color.FromArgb(198,191,177), Warning = Color.FromArgb(166,61,40)
+            Background = Color.FromArgb(245,245,247), Surface = Color.White, Bar = Color.FromArgb(251,251,253),
+            Ink = Color.FromArgb(29,29,31), Muted = Color.FromArgb(110,110,115), Line = Color.FromArgb(210,210,215),
+            Accent = Color.FromArgb(0,122,255), Action = Color.FromArgb(0,113,227), Hover = Color.FromArgb(236,236,240),
+            Selected = Color.White, SwitchOff = Color.FromArgb(199,199,204), Warning = Color.FromArgb(215,0,21)
         };
     }
 }
@@ -215,7 +215,7 @@ internal class ActionButton : Button
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var face=Face;
-        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(143,63,34):Colors.Dark?Color.FromArgb(58,54,49):Color.FromArgb(223,217,205),pressed?1:hover.Value*0.6f);
+        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(0,91,181):Colors.Dark?Color.FromArgb(72,72,74):Color.FromArgb(220,220,224),pressed?1:hover.Value*0.6f);
         else if(Primary) face=Ui.Blend(face,Colors.Background,0.65f);
         Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
         DrawContent(g,Enabled?(Primary?Color.White:Colors.Ink):Colors.Muted);

@@ -467,7 +467,7 @@ internal sealed class MonitorBar : Form
     {
         using(var bitmap=new Bitmap(32,32))using(var g=Graphics.FromImage(bitmap))
         {
-            g.SmoothingMode=SmoothingMode.AntiAlias;Ui.Fill(g,Color.FromArgb(180,81,46),new RectangleF(0,0,31,31),10);Ui.Pulse(g,Color.White,5,5,0.85f);
+            g.SmoothingMode=SmoothingMode.AntiAlias;Ui.Fill(g,Color.FromArgb(0,122,255),new RectangleF(0,0,31,31),10);Ui.Pulse(g,Color.White,5,5,0.85f);
             IntPtr handle=bitmap.GetHicon();try{using(var borrowed=Icon.FromHandle(handle))return (Icon)borrowed.Clone();}finally{Native.DestroyIcon(handle);}
         }
     }
