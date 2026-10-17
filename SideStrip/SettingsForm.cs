@@ -41,7 +41,7 @@ internal sealed class SettingsForm : Form
     private readonly StripPreview preview=new StripPreview();
     private readonly Dictionary<string,float> screenScales=new Dictionary<string,float>(StringComparer.Ordinal);
     private Label previewCaption;
-    private string formError,lastMessage="",lastDefinition="";
+    private Label searchHint;    private string formError,lastMessage="",lastDefinition="";
     private bool updating,discovering,initialized;
     private int hoverRow=-1;
 
@@ -66,7 +66,6 @@ internal sealed class SettingsForm : Form
 
         header.Name="settingsHeader";header.Dock=DockStyle.Top;header.Height=P(120);header.MouseDown+=DragWindow;
         footer.Name="settingsFooter";footer.Dock=DockStyle.Bottom;footer.Height=P(68);
-        footer.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,0,0,footer.Width,0);};
         pages.Dock=DockStyle.Fill;Controls.Add(pages);Controls.Add(footer);Controls.Add(header);
         var heading=LabelAt(header,"监控设置",24,17,300,29,titleFont);heading.MouseDown+=DragWindow;
         PlaceLabel(header,context,"",24,51,650,20,smallFont);context.Name="monitorContext";context.MouseDown+=DragWindow;
@@ -88,11 +87,20 @@ internal sealed class SettingsForm : Form
         addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);RebuildGrid();Changed();};
         removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);RebuildGrid();Changed();};
         searchFrame.SetBounds(P(24),P(48),P(260),P(34));toolbar.Controls.Add(searchFrame);
-        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){using(var path=Ui.Round(new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1),P(10)))using(var pen=new Pen(search.Focused?colors.Accent:colors.Line))e.Graphics.DrawPath(pen,path);};
+        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
+            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+            var r=new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1);
+            Ui.Lift(g,r,P(10),12);Ui.Fill(g,colors.Surface,r,P(10));
+            if(search.Focused)using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(9)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
+            using(var pen=new Pen(colors.Muted,1.4f)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawEllipse(pen,P(12),P(11),P(9),P(9));g.DrawLine(pen,P(19),P(18),P(23),P(22));}
+        };
         search.Name="metricSearch";search.AccessibleName="搜索指标或设备";search.BorderStyle=BorderStyle.None;search.Font=bodyFont;
-        LabelAt(searchFrame,"搜索",10,7,40,22,bodyFont);
-        search.SetBounds(P(52),P(8),P(198),P(22));searchFrame.Controls.Add(search);
-        search.GotFocus+=delegate{searchFrame.Invalidate();};search.LostFocus+=delegate{searchFrame.Invalidate();};
+        search.SetBounds(P(36),P(8),P(212),P(22));searchFrame.Controls.Add(search);
+        searchHint=LabelAt(searchFrame,"搜索指标或设备",36,8,212,22,bodyFont);
+        searchHint.Cursor=Cursors.IBeam;searchHint.Click+=delegate{search.Focus();};searchFrame.Click+=delegate{search.Focus();};
+        search.GotFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=false;};
+        search.LostFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
+        search.TextChanged+=delegate{searchHint.Visible=search.Text.Length==0&&!search.Focused;};
         ComboAt(toolbar,groupFilter,"groupFilter","指标分类",294,48,142);
         ComboAt(toolbar,deviceFilter,"deviceFilter","设备筛选",446,48,210);
         ButtonAt(toolbar,clearFilters,"clearFilters","清除",666,49,70);clearFilters.Quiet=true;
@@ -513,7 +521,7 @@ internal sealed class SettingsForm : Form
         // The permission status reads as page text, not as an empty panel when it holds one line.
         permission.BackColor=colors.Background;
         foreach(Control control in footer.Controls)control.BackColor=colors.Surface;
-        grid.BackgroundColor=colors.Surface;grid.GridColor=colors.Line;
+        grid.BackgroundColor=colors.Surface;grid.GridColor=Ui.Blend(colors.Line,colors.Surface,0.35f);
         grid.DefaultCellStyle.BackColor=colors.Surface;grid.DefaultCellStyle.ForeColor=colors.Ink;
         grid.DefaultCellStyle.SelectionBackColor=colors.Hover;grid.DefaultCellStyle.SelectionForeColor=colors.Ink;
         grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
@@ -521,6 +529,7 @@ internal sealed class SettingsForm : Form
         hoverRow=-1;foreach(DataGridViewRow row in grid.Rows)row.DefaultCellStyle.BackColor=Color.Empty;
         // Read-only text uses the native scrollbar; ask uxtheme for the dark variant instead of leaving a white bar in dark mode.
         foreach(var box in new[]{details,permission})Native.SetWindowTheme(box.Handle,colors.Dark?"DarkMode_Explorer":null,null);
+        searchHint.BackColor=colors.Surface;searchHint.ForeColor=colors.Muted;
         UpdateStatus();Invalidate(true);
     }
     private void ApplyColors(Control parent)

@@ -49,7 +49,7 @@ internal sealed class MotionValue : IDisposable
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 var item = active[i];
-                double progress = (Stopwatch.GetTimestamp() - item.started) / (double)Stopwatch.Frequency / 0.18;
+                double progress = (Stopwatch.GetTimestamp() - item.started) / (double)Stopwatch.Frequency / 0.22;
                 if (progress >= 1 || !item.owner.Visible || item.owner.IsDisposed)
                 {
                     item.Value = item.target;
@@ -110,6 +110,13 @@ internal static class Ui
     public static void Fill(Graphics g, Color color, RectangleF bounds, float radius)
     {
         using(var path=Round(bounds,radius)) using(var brush=new SolidBrush(color)) g.FillPath(brush,path);
+    }
+    // A one-pixel soft edge instead of a stroke: separation through elevation, not borders.
+    public static void Lift(Graphics g, RectangleF bounds, float radius, int alpha)
+    {
+        if(alpha<=0)return;
+        using(var path=Round(new RectangleF(bounds.X-0.5f,bounds.Y+1.5f,bounds.Width+1,bounds.Height),radius))
+        using(var brush=new SolidBrush(Color.FromArgb(alpha,0,0,0))) g.FillPath(brush,path);
     }
     public static void Focus(Graphics g, Rectangle bounds, Color color, float scale)
     {
@@ -280,7 +287,9 @@ internal sealed class SegmentedChoice : Control
         using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
         Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
         float inset=3*ScaleFactor,width=(Width-2*inset)/options.Length;
-        Ui.Fill(g,Colors.Selected,new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset),7*ScaleFactor);
+        var thumb=new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset);
+        Ui.Lift(g,thumb,7*ScaleFactor,14);
+        Ui.Fill(g,Colors.Selected,thumb,7*ScaleFactor);
     }
     protected override void OnPaint(PaintEventArgs e){DrawTrack(e.Graphics);}
     protected override void OnInvalidated(InvalidateEventArgs e){base.OnInvalidated(e);if(options!=null)foreach(var option in options)option.Invalidate();}
@@ -374,9 +383,9 @@ internal sealed class ThemedComboBox : ActionButton
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var bounds=new RectangleF(0,0,Width-1,Height-1);
-        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.55f),bounds,10*ScaleFactor);
-        Color border=Focused?Colors.Accent:hover.Value>0?Ui.Blend(Colors.Line,Colors.Muted,hover.Value*0.6f):Colors.Line;
-        using(var path=Ui.Round(bounds,10*ScaleFactor))using(var pen=new Pen(border,1f))g.DrawPath(pen,path);
+        Ui.Lift(g,bounds,10*ScaleFactor,Enabled?14:0);
+        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.45f),bounds,10*ScaleFactor);
+        if(Focused)using(var path=Ui.Round(new RectangleF(1,1,bounds.Width-2,bounds.Height-2),9*ScaleFactor))using(var pen=new Pen(Colors.Accent,1.5f))g.DrawPath(pen,path);
         DrawContent(g,Enabled?Colors.Ink:Colors.Muted);
     }
     protected override void DrawContent(Graphics g,Color color)
@@ -502,8 +511,8 @@ internal sealed class StripPreview : Control
         EnsureFonts(factor);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var card=new RectangleF(0,0,Width-1,Math.Max(1,Height-1));
+        Ui.Lift(g,card,10*ScaleFactor,16);
         Ui.Fill(g,Colors.Bar,card,10*ScaleFactor);
-        using(var path=Ui.Round(card,10*ScaleFactor))using(var pen=new Pen(Colors.Line))g.DrawPath(pen,path);
         int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
         for(int i=0;i<layout.Cells.Length;i++)
         {
