@@ -195,6 +195,14 @@ internal static class Ui
             else if(name=="more")
                 using(var brush=new SolidBrush(color)) for(int j=5;j<22;j+=7) g.FillEllipse(brush,j-1.5f,10.5f,3,3);
             else if(name=="close") {g.DrawLine(p,7,7,17,17);g.DrawLine(p,17,7,7,17);}
+            else if(name=="check")
+            {
+                using(var tick=new Pen(color,2.1f))
+                {
+                    tick.StartCap=tick.EndCap=LineCap.Round;tick.LineJoin=LineJoin.Round;
+                    g.DrawLines(tick,new[]{new PointF(5,12.5f),new PointF(9.8f,17.3f),new PointF(19,7.2f)});
+                }
+            }
             else if(name=="down") g.DrawLines(p,new[]{new PointF(7,10),new PointF(12,15),new PointF(17,10)});
             else if(name=="up") g.DrawLines(p,new[]{new PointF(7,14),new PointF(12,9),new PointF(17,14)});
             else if(name=="info") {g.DrawEllipse(p,3,3,18,18);g.DrawLine(p,12,11,12,17);g.DrawEllipse(p,11.5f,7,1,1);}
@@ -351,7 +359,7 @@ internal sealed class SegmentedChoice : Control
 internal sealed class ThemedComboBox : ActionButton
 {
     public readonly List<object> Items = new List<object>();
-    private readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin=false, ShowCheckMargin=true, Padding=new Padding(4) };
+    private ChoicePopup popup;
     private int selected=-1;
     public event EventHandler SelectionChangeCommitted;
     public ThemedComboBox() {Quiet=true;AccessibleRole=AccessibleRole.ComboBox;}
@@ -369,17 +377,19 @@ internal sealed class ThemedComboBox : ActionButton
     protected override void OnClick(EventArgs e)
     {
         base.OnClick(e);
-        menu.Items.Clear();menu.Font=Font;menu.BackColor=Colors.Background;menu.ForeColor=Colors.Ink;
-        menu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(Colors));
-        for(int i=0;i<Items.Count;i++)
-        {
-            int index=i;
-            var item=new ToolStripMenuItem(Items[i].ToString()){Checked=i==selected,Padding=new Padding(4,5,8,5)};
-            item.Click+=delegate {SelectedIndex=index;if(SelectionChangeCommitted!=null)SelectionChangeCommitted(this,EventArgs.Empty);Focus();};
-            menu.Items.Add(item);
-        }
-        menu.Show(this,new Point(Width,Height),ToolStripDropDownDirection.BelowLeft);
-        if(selected>=0&&selected<menu.Items.Count)menu.Items[selected].Select();
+        OpenPopup();
+    }
+    private void OpenPopup()
+    {
+        if(Items.Count==0||Colors==null)return;
+        if(popup!=null&&!popup.IsDisposed&&popup.Visible){popup.Close();return;}
+        var labels=new string[Items.Count];
+        for(int i=0;i<Items.Count;i++)labels[i]=Items[i].ToString();
+        var next=new ChoicePopup(labels,selected);
+        next.Chosen+=delegate(int index){SelectedIndex=index;if(SelectionChangeCommitted!=null)SelectionChangeCommitted(this,EventArgs.Empty);Focus();};
+        next.FormClosed+=delegate{popup=null;};
+        popup=next;
+        next.ShowAt(this,FindForm(),Colors,ScaleFactor,Font);
     }
     protected override bool IsInputKey(Keys keyData)
     {var key=keyData&Keys.KeyCode;return key==Keys.Return||key==Keys.Up||key==Keys.Down||key==Keys.Home||key==Keys.End||base.IsInputKey(keyData);}
@@ -421,7 +431,7 @@ internal sealed class ThemedComboBox : ActionButton
         Ui.Icon(g,"down",Colors.Muted,Width-(int)(20*ScaleFactor),(Height-(int)(15*ScaleFactor))/2,15*ScaleFactor);
     }
     protected override AccessibleObject CreateAccessibilityInstance(){return new SelectionAccessibleObject(this);}
-    protected override void Dispose(bool disposing){if(disposing)menu.Dispose();base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing&&popup!=null&&!popup.IsDisposed)popup.Close();base.Dispose(disposing);}
     private sealed class SelectionAccessibleObject : ControlAccessibleObject
     {
         private readonly ThemedComboBox selector;
@@ -430,7 +440,134 @@ internal sealed class ThemedComboBox : ActionButton
         public override string Value{get{return selector.Text;}}
         public override string DefaultAction{get{return "打开选项";}}
         public override void DoDefaultAction(){selector.PerformClick();}
-        public override AccessibleStates State{get{return base.State|AccessibleStates.HasPopup|(selector.menu.Visible?AccessibleStates.Expanded:AccessibleStates.Collapsed);}}
+        public override AccessibleStates State{get{return base.State|AccessibleStates.HasPopup|(selector.popup!=null&&!selector.popup.IsDisposed&&selector.popup.Visible?AccessibleStates.Expanded:AccessibleStates.Collapsed);}}
+    }
+}
+
+// A Claude-style dropdown: rounded surface, hairline ring, soft shadow, 30 DIP rows and a trailing check.
+internal sealed class ChoicePopup : Form
+{
+    private readonly string[] labels;
+    private readonly int selected;
+    private int hover,scroll,rowHeight,padding,radius;
+    private bool choosing;
+    public Palette Colors;
+    public float ScaleFactor=1;
+    public event Action<int> Chosen;
+
+    public ChoicePopup(string[] items,int selectedIndex)
+    {
+        labels=items;selected=selectedIndex;hover=selectedIndex;
+        FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
+        ShowInTaskbar=false;AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;KeyPreview=true;TopMost=true;
+    }
+    protected override CreateParams CreateParams
+    {get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;cp.ExStyle|=0x80;return cp;}}
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
+    }
+    public void ShowAt(Control anchor,Form owner,Palette colors,float scale,Font font)
+    {
+        Colors=colors;ScaleFactor=scale;Font=font;BackColor=colors.Surface;
+        padding=(int)Math.Round(6*scale);rowHeight=(int)Math.Round(30*scale);radius=(int)Math.Round(6*scale);
+        int width=Math.Max(anchor.Width,(int)Math.Round(180*scale));
+        int height=Math.Min(padding*2+labels.Length*rowHeight,(int)Math.Round(340*scale));
+        var area=Screen.FromControl(anchor).WorkingArea;
+        var origin=anchor.PointToScreen(Point.Empty);
+        int top=origin.Y+anchor.Height+(int)Math.Round(4*scale);
+        if(top+height>area.Bottom)top=origin.Y-height-(int)Math.Round(4*scale);
+        int left=Math.Min(Math.Max(origin.X,area.Left),area.Right-width);
+        top=Math.Min(Math.Max(top,area.Top),area.Bottom-height);
+        Bounds=new Rectangle(left,top,width,height);
+        if(owner!=null)Show(owner);else Show();
+        Activate();
+    }
+    private int VisibleRows(){return Math.Max(1,(Height-padding*2)/rowHeight);}
+    private int RowAt(int y)
+    {
+        int row=(y-padding)/rowHeight;
+        if(y<padding||row<0||row>=VisibleRows())return -1;
+        int index=scroll+row;
+        return index>=0&&index<labels.Length?index:-1;
+    }
+    private void MoveHover(int index)
+    {
+        if(labels.Length==0)return;
+        hover=Math.Max(0,Math.Min(labels.Length-1,index));
+        int visible=VisibleRows();
+        if(hover<scroll)scroll=hover;else if(hover>=scroll+visible)scroll=hover-visible+1;
+        scroll=Math.Max(0,Math.Min(scroll,Math.Max(0,labels.Length-visible)));
+        Invalidate();
+    }
+    private void Choose(int index)
+    {
+        if(choosing||index<0||index>=labels.Length)return;
+        choosing=true;
+        if(Chosen!=null)Chosen(index);
+        Close();
+    }
+    protected override void OnShown(EventArgs e){base.OnShown(e);MoveHover(selected);}
+    protected override void OnDeactivate(EventArgs e){base.OnDeactivate(e);if(!choosing)Close();}
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(Colors==null)return;
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Colors.Surface);
+        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),10*ScaleFactor))
+        using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
+        int visible=VisibleRows();
+        for(int i=scroll;i<labels.Length&&i<scroll+visible;i++)
+        {
+            int row=i-scroll;
+            var bounds=new Rectangle(padding,padding+row*rowHeight,Width-padding*2,rowHeight);
+            if(i==hover)Ui.Fill(g,Colors.Hover,new RectangleF(bounds.X+2,bounds.Y+2,bounds.Width-4,bounds.Height-4),radius);
+            var textRect=new Rectangle(bounds.X+(int)Math.Round(10*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(34*ScaleFactor),bounds.Height);
+            TextRenderer.DrawText(g,labels[i],Font,textRect,Colors.Ink,
+                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            if(i==selected)Ui.Icon(g,"check",Colors.Accent,Width-padding-(int)Math.Round(26*ScaleFactor),
+                bounds.Y+(bounds.Height-(int)Math.Round(16*ScaleFactor))/2,16*ScaleFactor);
+        }
+        if(labels.Length>visible)
+        {
+            int track=Height-padding*2,thumb=Math.Max((int)Math.Round(24*ScaleFactor),track*visible/labels.Length);
+            int offset=(int)Math.Round((track-thumb)*(scroll/(double)Math.Max(1,labels.Length-visible)));
+            using(var brush=new SolidBrush(Ui.Blend(Colors.Line,Colors.Muted,0.4f)))
+                g.FillRectangle(brush,Width-(int)Math.Round(5*ScaleFactor),padding+offset,(int)Math.Round(2*ScaleFactor),thumb);
+        }
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int index=RowAt(e.Y);
+        if(index!=hover){hover=index;Invalidate();}
+        base.OnMouseMove(e);
+    }
+    protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();base.OnMouseLeave(e);}
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if(e.Button==MouseButtons.Left)Choose(RowAt(e.Y));
+        base.OnMouseUp(e);
+    }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        int visible=VisibleRows();
+        if(labels.Length>visible)
+        {
+            scroll=Math.Max(0,Math.Min(labels.Length-visible,scroll-(e.Delta>0?1:-1)));
+            hover=Math.Max(scroll,Math.Min(hover,scroll+visible-1));
+            Invalidate();
+        }
+        base.OnMouseWheel(e);
+    }
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if(keyData==Keys.Down){MoveHover(hover+1);return true;}
+        if(keyData==Keys.Up){MoveHover(hover-1);return true;}
+        if(keyData==Keys.Home){MoveHover(0);return true;}
+        if(keyData==Keys.End){MoveHover(labels.Length-1);return true;}
+        if(keyData==Keys.Enter){Choose(hover);return true;}
+        if(keyData==Keys.Escape){Close();return true;}
+        return base.ProcessDialogKey(keyData);
     }
 }
 
