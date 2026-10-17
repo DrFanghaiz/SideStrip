@@ -19,15 +19,15 @@ internal sealed class Palette
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
         return dark ? new Palette {
-            Dark = true, Background = Color.FromArgb(28,28,30), Surface = Color.FromArgb(44,44,46), Bar = Color.FromArgb(0,0,0),
-            Ink = Color.FromArgb(245,245,247), Muted = Color.FromArgb(152,152,157), Line = Color.FromArgb(56,56,58),
-            Accent = Color.FromArgb(10,132,255), Action = Color.FromArgb(10,132,255), Hover = Color.FromArgb(58,58,60),
-            Selected = Color.FromArgb(72,72,74), SwitchOff = Color.FromArgb(90,90,94), Warning = Color.FromArgb(255,69,58)
+            Dark = true, Background = Color.FromArgb(21,21,21), Surface = Color.FromArgb(26,26,25), Bar = Color.FromArgb(11,11,11),
+            Ink = Color.FromArgb(245,245,245), Muted = Color.FromArgb(163,163,163), Line = Color.FromArgb(42,42,42),
+            Accent = Color.FromArgb(217,119,87), Action = Color.FromArgb(198,97,63), Hover = Color.FromArgb(35,35,34),
+            Selected = Color.FromArgb(44,44,42), SwitchOff = Color.FromArgb(95,94,90), Warning = Color.FromArgb(248,113,113)
         } : new Palette {
-            Background = Color.FromArgb(245,245,247), Surface = Color.White, Bar = Color.FromArgb(251,251,253),
-            Ink = Color.FromArgb(29,29,31), Muted = Color.FromArgb(110,110,115), Line = Color.FromArgb(210,210,215),
-            Accent = Color.FromArgb(0,122,255), Action = Color.FromArgb(0,113,227), Hover = Color.FromArgb(236,236,240),
-            Selected = Color.White, SwitchOff = Color.FromArgb(199,199,204), Warning = Color.FromArgb(215,0,21)
+            Background = Color.FromArgb(249,249,247), Surface = Color.White, Bar = Color.FromArgb(252,252,251),
+            Ink = Color.FromArgb(21,21,21), Muted = Color.FromArgb(109,107,103), Line = Color.FromArgb(231,230,225),
+            Accent = Color.FromArgb(217,119,87), Action = Color.FromArgb(198,97,63), Hover = Color.FromArgb(240,239,236),
+            Selected = Color.White, SwitchOff = Color.FromArgb(195,194,183), Warning = Color.FromArgb(180,35,24)
         };
     }
 }
@@ -55,7 +55,7 @@ internal sealed class MotionValue : IDisposable
                     item.Value = item.target;
                     active.RemoveAt(i);
                 }
-                else item.Value = item.from + (item.target - item.from) * (float)(1 - Math.Pow(1 - progress, 3));
+                else item.Value = item.from + (item.target - item.from) * (float)(1 - Math.Pow(1 - progress, 4));
                 if (!item.owner.IsDisposed) item.owner.Invalidate();
             }
             if (active.Count == 0) clock.Stop();
@@ -115,12 +115,17 @@ internal static class Ui
     public static void Lift(Graphics g, RectangleF bounds, float radius, int alpha)
     {
         if(alpha<=0)return;
-        using(var path=Round(new RectangleF(bounds.X-0.5f,bounds.Y+1.5f,bounds.Width+1,bounds.Height),radius))
+        using(var path=Round(new RectangleF(bounds.X-0.5f,bounds.Y+1,bounds.Width+1,bounds.Height),radius))
         using(var brush=new SolidBrush(Color.FromArgb(alpha,0,0,0))) g.FillPath(brush,path);
+        using(var path=Round(new RectangleF(bounds.X-1,bounds.Y+2.5f,bounds.Width+2,bounds.Height+1),radius+1))
+        using(var brush=new SolidBrush(Color.FromArgb(Math.Max(1,alpha/3),0,0,0))) g.FillPath(brush,path);
     }
     public static void Focus(Graphics g, Rectangle bounds, Color color, float scale)
     {
-        using(var path=Round(new RectangleF(bounds.X+2*scale,bounds.Y+2*scale,bounds.Width-4*scale,bounds.Height-4*scale),7*scale))
+        var rect=new RectangleF(bounds.X+2*scale,bounds.Y+2*scale,bounds.Width-4*scale,bounds.Height-4*scale);
+        using(var glowPath=Round(rect,8*scale))
+        using(var glow=new Pen(Color.FromArgb(42,color),4.5f*scale)) g.DrawPath(glow,glowPath);
+        using(var path=Round(rect,8*scale))
         using(var pen=new Pen(color,1.5f*scale)) g.DrawPath(pen,path);
     }
     public static void Text(Graphics g,string text,Font font,Color color,RectangleF rect)
@@ -215,9 +220,9 @@ internal class ActionButton : Button
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var face=Face;
-        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(0,91,181):Colors.Dark?Color.FromArgb(72,72,74):Color.FromArgb(220,220,224),pressed?1:hover.Value*0.6f);
+        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(174,70,28):Colors.Dark?Color.FromArgb(44,44,42):Color.FromArgb(225,224,217),pressed?1:hover.Value*0.6f);
         else if(Primary) face=Ui.Blend(face,Colors.Background,0.65f);
-        Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
+        Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),8*ScaleFactor);
         DrawContent(g,Enabled?(Primary?Color.White:Colors.Ink):Colors.Muted);
         if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
     }
@@ -285,11 +290,11 @@ internal sealed class SegmentedChoice : Control
     {
         if(Colors==null)return;g.SmoothingMode=SmoothingMode.AntiAlias;
         using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
-        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
+        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),8*ScaleFactor);
         float inset=3*ScaleFactor,width=(Width-2*inset)/options.Length;
         var thumb=new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset);
-        Ui.Lift(g,thumb,7*ScaleFactor,14);
-        Ui.Fill(g,Colors.Selected,thumb,7*ScaleFactor);
+        Ui.Lift(g,thumb,6*ScaleFactor,14);
+        Ui.Fill(g,Colors.Selected,thumb,6*ScaleFactor);
     }
     protected override void OnPaint(PaintEventArgs e){DrawTrack(e.Graphics);}
     protected override void OnInvalidated(InvalidateEventArgs e){base.OnInvalidated(e);if(options!=null)foreach(var option in options)option.Invalidate();}
@@ -383,9 +388,17 @@ internal sealed class ThemedComboBox : ActionButton
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var bounds=new RectangleF(0,0,Width-1,Height-1);
-        Ui.Lift(g,bounds,10*ScaleFactor,Enabled?14:0);
-        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.45f),bounds,10*ScaleFactor);
-        if(Focused)using(var path=Ui.Round(new RectangleF(1,1,bounds.Width-2,bounds.Height-2),9*ScaleFactor))using(var pen=new Pen(Colors.Accent,1.5f))g.DrawPath(pen,path);
+        Ui.Lift(g,bounds,8*ScaleFactor,Enabled?14:0);
+        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.45f),bounds,8*ScaleFactor);
+        if(Focused)
+        {
+            using(var glowPath=Ui.Round(bounds,8*ScaleFactor))using(var glow=new Pen(Color.FromArgb(36,Colors.Accent),4f*ScaleFactor))g.DrawPath(glow,glowPath);
+            using(var path=Ui.Round(new RectangleF(1,1,bounds.Width-2,bounds.Height-2),7*ScaleFactor))using(var pen=new Pen(Colors.Accent,1.5f))g.DrawPath(pen,path);
+        }
+        else
+        {
+            using(var path=Ui.Round(bounds,8*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
+        }
         DrawContent(g,Enabled?Colors.Ink:Colors.Muted);
     }
     protected override void DrawContent(Graphics g,Color color)
@@ -513,6 +526,7 @@ internal sealed class StripPreview : Control
         var card=new RectangleF(0,0,Width-1,Math.Max(1,Height-1));
         Ui.Lift(g,card,10*ScaleFactor,16);
         Ui.Fill(g,Colors.Bar,card,10*ScaleFactor);
+        using(var path=Ui.Round(card,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
         int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
         for(int i=0;i<layout.Cells.Length;i++)
         {

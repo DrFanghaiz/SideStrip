@@ -90,8 +90,13 @@ internal sealed class SettingsForm : Form
         searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             var r=new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1);
-            Ui.Lift(g,r,P(10),12);Ui.Fill(g,colors.Surface,r,P(10));
-            if(search.Focused)using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(9)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
+            Ui.Lift(g,r,P(8),12);Ui.Fill(g,colors.Surface,r,P(8));
+            if(search.Focused)
+            {
+                using(var glow=new Pen(Color.FromArgb(36,colors.Accent),P(4)))using(var path=Ui.Round(r,P(8)))g.DrawPath(glow,path);
+                using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(7)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
+            }
+            else using(var path=Ui.Round(r,P(8)))using(var pen=new Pen(colors.Line,1f))g.DrawPath(pen,path);
             using(var pen=new Pen(colors.Muted,1.4f)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawEllipse(pen,P(12),P(11),P(9),P(9));g.DrawLine(pen,P(19),P(18),P(23),P(22));}
         };
         search.Name="metricSearch";search.AccessibleName="搜索指标或设备";search.BorderStyle=BorderStyle.None;search.Font=bodyFont;
