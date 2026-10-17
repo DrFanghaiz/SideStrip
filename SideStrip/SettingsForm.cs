@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -42,6 +43,7 @@ internal sealed class SettingsForm : Form
     private Label previewCaption;
     private string formError,lastMessage="",lastDefinition="";
     private bool updating,discovering,initialized;
+    private int hoverRow=-1;
 
     public SettingsForm(Screen screen,AppSettings current,MetricInfo[] metrics,string message,
         Action<AppSettings> applySettings,Action requestDiscovery,ContextMenuStrip monitorMenu,Func<AppSettings,string> previewLayout=null)
@@ -86,7 +88,7 @@ internal sealed class SettingsForm : Form
         addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);RebuildGrid();Changed();};
         removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);RebuildGrid();Changed();};
         searchFrame.SetBounds(P(24),P(48),P(260),P(34));toolbar.Controls.Add(searchFrame);
-        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){using(var path=Ui.Round(new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1),P(8)))using(var pen=new Pen(search.Focused?colors.Accent:colors.Line))e.Graphics.DrawPath(pen,path);};
+        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){using(var path=Ui.Round(new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1),P(10)))using(var pen=new Pen(search.Focused?colors.Accent:colors.Line))e.Graphics.DrawPath(pen,path);};
         search.Name="metricSearch";search.AccessibleName="搜索指标或设备";search.BorderStyle=BorderStyle.None;search.Font=bodyFont;
         LabelAt(searchFrame,"搜索",10,7,40,22,bodyFont);
         search.SetBounds(P(52),P(8),P(198),P(22));searchFrame.Controls.Add(search);
@@ -205,6 +207,8 @@ internal sealed class SettingsForm : Form
         grid.CellContentClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex<0)return;string name=grid.Columns[e.ColumnIndex].Name;if(name=="up"||name=="down")MoveMetric((string)grid.Rows[e.RowIndex].Tag,name=="up"?-1:1);};
         grid.SelectionChanged+=delegate{if(!updating)UpdateDetail();};
         grid.CellPainting+=PaintCell;
+        grid.CellMouseEnter+=delegate(object sender,DataGridViewCellEventArgs e){SetHoverRow(e.RowIndex);};
+        grid.MouseLeave+=delegate{SetHoverRow(-1);};
         grid.EditingControlShowing+=delegate(object sender,DataGridViewEditingControlShowingEventArgs e){e.Control.BackColor=colors.Surface;e.Control.ForeColor=colors.Ink;e.Control.Font=bodyFont;};
         grid.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.Alt&&(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down)){MoveMetric(CurrentId,e.KeyCode==Keys.Up?-1:1);e.Handled=true;e.SuppressKeyPress=true;}};
     }
@@ -218,9 +222,31 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(e.Graphics,"排序",smallFont,e.CellBounds,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
             e.Handled=true;return;
         }
-        if(column!="up"&&column!="down"&&column!="precision"&&column!="metric"&&column!="label")return;
+        if(column!="up"&&column!="down"&&column!="precision"&&column!="metric"&&column!="label"&&column!="enabled")return;
         e.PaintBackground(e.ClipBounds,true);e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);
         var bounds=e.CellBounds;var row=grid.Rows[e.RowIndex];
+        if(column=="enabled")
+        {
+            bool on=Convert.ToBoolean(e.Value??false);
+            int size=P(17),radius=(int)Math.Round(4.5*scale);
+            var box=new Rectangle(bounds.X+(bounds.Width-size)/2,bounds.Y+(bounds.Height-size)/2,size,size);
+            if(on)
+            {
+                Ui.Fill(e.Graphics,colors.Action,box,radius);
+                using(var pen=new Pen(Color.White,1.8f*scale))
+                {
+                    pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+                    float x=box.X,y=box.Y,s=size/17f;
+                    e.Graphics.DrawLines(pen,new[]{new PointF(x+4.4f*s,y+8.7f*s),new PointF(x+7.1f*s,y+11.5f*s),new PointF(x+12.3f*s,y+5.4f*s)});
+                }
+            }
+            else
+            {
+                Ui.Fill(e.Graphics,colors.Surface,box,radius);
+                using(var path=Ui.Round(box,radius))using(var pen=new Pen(Ui.Blend(colors.Line,colors.Muted,0.5f),1f))e.Graphics.DrawPath(pen,path);
+            }
+            e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;return;
+        }
         if(column=="up"||column=="down")
         {
             int order=selectedIds.IndexOf((string)row.Tag);bool enabled=column=="up"?order>0:order>=0&&order<selectedIds.Count-1;
@@ -248,6 +274,18 @@ internal sealed class SettingsForm : Form
         }
         e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;
     }
+    private void SetHoverRow(int index)
+    {
+        if(index==hoverRow)return;
+        int old=hoverRow;hoverRow=index;
+        ApplyHover(old);ApplyHover(index);
+    }
+    private void ApplyHover(int index)
+    {
+        if(colors==null||index<0||index>=grid.Rows.Count)return;
+        var row=grid.Rows[index];
+        row.DefaultCellStyle.BackColor=index==hoverRow&&!row.Selected?Ui.Blend(colors.Surface,colors.Hover,0.7f):Color.Empty;
+    }
     private static void SelectChoice(ThemedComboBox box,string key)
     {for(int i=0;i<box.Items.Count;i++)if(((Choice)box.Items[i]).Key==key){box.SelectedIndex=i;return;}}
     private string CurrentId{get{return grid.CurrentRow==null?null:(string)grid.CurrentRow.Tag;}}
@@ -267,7 +305,7 @@ internal sealed class SettingsForm : Form
         if(!initialized||updating||!FinishEdit())return;
         string selected=CurrentId;int oldIndex=grid.CurrentRow==null?0:grid.CurrentRow.Index;
         int top=grid.FirstDisplayedScrollingRowIndex;var items=Filtered().ToArray();
-        updating=true;grid.SuspendLayout();grid.Rows.Clear();
+        updating=true;grid.SuspendLayout();grid.Rows.Clear();hoverRow=-1;
         foreach(var metric in items){int index=grid.Rows.Add();grid.Rows[index].Tag=metric.Id;SyncRow(grid.Rows[index],true);}
         if(grid.Rows.Count!=0)
         {
@@ -279,7 +317,7 @@ internal sealed class SettingsForm : Form
         emptyState.Text=scope.SelectedIndex==0&&selectedIds.Count==0?"还没有显示指标\n选择“常用”或“全部”，勾选需要的指标。":"没有匹配的指标\n试试其他关键词、分类或设备。";
         if(emptyState.Visible)emptyState.BringToFront();
         addResults.Enabled=items.Any(m=>!selectedIds.Contains(m.Id));removeResults.Enabled=items.Any(m=>selectedIds.Contains(m.Id));
-        resultCount.Text="已显示 "+selectedIds.Count+" 项 · 当前列表 "+items.Length+" 项 · 可在本行编辑和排序";
+        resultCount.Text="已显示 "+selectedIds.Count+" 项 · 当前列表 "+items.Length+" 项 · 行内编辑 · Alt+↑/↓ 排序";
         UpdateDetail();
     }
     private void SyncRow(DataGridViewRow row,bool styles)
@@ -480,6 +518,7 @@ internal sealed class SettingsForm : Form
         grid.DefaultCellStyle.SelectionBackColor=colors.Hover;grid.DefaultCellStyle.SelectionForeColor=colors.Ink;
         grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         grid.ColumnHeadersDefaultCellStyle.Font=smallFont;grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
+        hoverRow=-1;foreach(DataGridViewRow row in grid.Rows)row.DefaultCellStyle.BackColor=Color.Empty;
         // Read-only text uses the native scrollbar; ask uxtheme for the dark variant instead of leaving a white bar in dark mode.
         foreach(var box in new[]{details,permission})Native.SetWindowTheme(box.Handle,colors.Dark?"DarkMode_Explorer":null,null);
         UpdateStatus();Invalidate(true);

@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 internal sealed class Palette
 {
-    public Color Background, Surface, Bar, Ink, Muted, Line, Accent, Blue, Hover, Selected, SwitchOff, Warning;
+    public Color Background, Surface, Bar, Ink, Muted, Line, Accent, Action, Hover, Selected, SwitchOff, Warning;
     public bool Dark;
     public static Palette For(string theme)
     {
@@ -19,15 +19,15 @@ internal sealed class Palette
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
         return dark ? new Palette {
-            Dark = true, Background = Color.FromArgb(38,40,44), Surface = Color.FromArgb(48,50,55), Bar = Color.FromArgb(29,31,34),
-            Ink = Color.FromArgb(242,243,245), Muted = Color.FromArgb(176,181,190), Line = Color.FromArgb(61,64,71),
-            Accent = Color.FromArgb(125,183,255), Blue = Color.FromArgb(0,101,214), Hover = Color.FromArgb(53,56,62),
-            Selected = Color.FromArgb(83,88,99), SwitchOff = Color.FromArgb(93,98,108), Warning = Color.FromArgb(255,180,169)
+            Dark = true, Background = Color.FromArgb(28,27,24), Surface = Color.FromArgb(36,34,30), Bar = Color.FromArgb(22,21,18),
+            Ink = Color.FromArgb(243,239,231), Muted = Color.FromArgb(166,160,150), Line = Color.FromArgb(56,53,47),
+            Accent = Color.FromArgb(232,161,136), Action = Color.FromArgb(190,87,51), Hover = Color.FromArgb(46,43,39),
+            Selected = Color.FromArgb(74,69,61), SwitchOff = Color.FromArgb(90,85,76), Warning = Color.FromArgb(240,164,143)
         } : new Palette {
-            Background = Color.FromArgb(247,247,249), Surface = Color.White, Bar = Color.FromArgb(253,253,254),
-            Ink = Color.FromArgb(36,38,43), Muted = Color.FromArgb(100,104,112), Line = Color.FromArgb(222,223,227),
-            Accent = Color.FromArgb(0,101,214), Blue = Color.FromArgb(0,101,214), Hover = Color.FromArgb(233,234,238),
-            Selected = Color.White, SwitchOff = Color.FromArgb(172,177,186), Warning = Color.FromArgb(160,46,37)
+            Background = Color.FromArgb(245,242,236), Surface = Color.White, Bar = Color.FromArgb(252,250,246),
+            Ink = Color.FromArgb(31,29,25), Muted = Color.FromArgb(107,102,92), Line = Color.FromArgb(229,223,211),
+            Accent = Color.FromArgb(180,81,46), Action = Color.FromArgb(180,81,46), Hover = Color.FromArgb(236,231,221),
+            Selected = Color.White, SwitchOff = Color.FromArgb(198,191,177), Warning = Color.FromArgb(166,61,40)
         };
     }
 }
@@ -113,7 +113,7 @@ internal static class Ui
     }
     public static void Focus(Graphics g, Rectangle bounds, Color color, float scale)
     {
-        using(var path=Round(new RectangleF(bounds.X+2*scale,bounds.Y+2*scale,bounds.Width-4*scale,bounds.Height-4*scale),6*scale))
+        using(var path=Round(new RectangleF(bounds.X+2*scale,bounds.Y+2*scale,bounds.Width-4*scale,bounds.Height-4*scale),7*scale))
         using(var pen=new Pen(color,1.5f*scale)) g.DrawPath(pen,path);
     }
     public static void Text(Graphics g,string text,Font font,Color color,RectangleF rect)
@@ -202,14 +202,15 @@ internal class ActionButton : Button
     protected override void OnMouseUp(MouseEventArgs e) {pressed=false;Invalidate();base.OnMouseUp(e);}
     protected override void OnGotFocus(EventArgs e) {base.OnGotFocus(e);Invalidate();}
     protected override void OnLostFocus(EventArgs e) {pressed=false;base.OnLostFocus(e);Invalidate();}
-    protected virtual Color Face { get { return Primary?Colors.Blue:Quiet?BackColor:Colors.Hover; } }
+    protected virtual Color Face { get { return Primary?Colors.Action:Quiet?BackColor:Colors.Hover; } }
     protected override void OnPaint(PaintEventArgs e)
     {
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var face=Face;
-        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(0,74,174):Colors.Dark?Color.FromArgb(73,77,85):Color.FromArgb(214,217,223),pressed?1:hover.Value*0.6f);
-        Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),8*ScaleFactor);
+        if(Enabled) face=Ui.Blend(face,Primary?Color.FromArgb(143,63,34):Colors.Dark?Color.FromArgb(58,54,49):Color.FromArgb(223,217,205),pressed?1:hover.Value*0.6f);
+        else if(Primary) face=Ui.Blend(face,Colors.Background,0.65f);
+        Ui.Fill(g,face,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
         DrawContent(g,Enabled?(Primary?Color.White:Colors.Ink):Colors.Muted);
         if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
     }
@@ -277,9 +278,9 @@ internal sealed class SegmentedChoice : Control
     {
         if(Colors==null)return;g.SmoothingMode=SmoothingMode.AntiAlias;
         using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
-        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),9*ScaleFactor);
+        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),10*ScaleFactor);
         float inset=3*ScaleFactor,width=(Width-2*inset)/options.Length;
-        Ui.Fill(g,Colors.Selected,new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset),6*ScaleFactor);
+        Ui.Fill(g,Colors.Selected,new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset),7*ScaleFactor);
     }
     protected override void OnPaint(PaintEventArgs e){DrawTrack(e.Graphics);}
     protected override void OnInvalidated(InvalidateEventArgs e){base.OnInvalidated(e);if(options!=null)foreach(var option in options)option.Invalidate();}
@@ -373,9 +374,9 @@ internal sealed class ThemedComboBox : ActionButton
         if(Colors==null)return;
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
         var bounds=new RectangleF(0,0,Width-1,Height-1);
-        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.55f),bounds,8*ScaleFactor);
+        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.55f),bounds,10*ScaleFactor);
         Color border=Focused?Colors.Accent:hover.Value>0?Ui.Blend(Colors.Line,Colors.Muted,hover.Value*0.6f):Colors.Line;
-        using(var path=Ui.Round(bounds,8*ScaleFactor))using(var pen=new Pen(border,1f))g.DrawPath(pen,path);
+        using(var path=Ui.Round(bounds,10*ScaleFactor))using(var pen=new Pen(border,1f))g.DrawPath(pen,path);
         DrawContent(g,Enabled?Colors.Ink:Colors.Muted);
     }
     protected override void DrawContent(Graphics g,Color color)
@@ -501,8 +502,8 @@ internal sealed class StripPreview : Control
         EnsureFonts(factor);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var card=new RectangleF(0,0,Width-1,Math.Max(1,Height-1));
-        Ui.Fill(g,Colors.Bar,card,8*ScaleFactor);
-        using(var path=Ui.Round(card,8*ScaleFactor))using(var pen=new Pen(Colors.Line))g.DrawPath(pen,path);
+        Ui.Fill(g,Colors.Bar,card,10*ScaleFactor);
+        using(var path=Ui.Round(card,10*ScaleFactor))using(var pen=new Pen(Colors.Line))g.DrawPath(pen,path);
         int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
         for(int i=0;i<layout.Cells.Length;i++)
         {
