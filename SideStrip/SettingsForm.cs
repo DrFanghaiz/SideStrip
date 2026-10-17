@@ -37,6 +37,9 @@ internal sealed class SettingsForm : Form
     private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
     private readonly GlyphButton dismiss=new GlyphButton();
     private readonly ToolTip tips=new ToolTip{AutoPopDelay=20000};
+    private readonly StripPreview preview=new StripPreview();
+    private readonly Dictionary<string,float> screenScales=new Dictionary<string,float>(StringComparer.Ordinal);
+    private Label previewCaption;
     private string formError,lastMessage="",lastDefinition="";
     private bool updating,discovering,initialized;
 
@@ -119,6 +122,11 @@ internal sealed class SettingsForm : Form
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
         LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,174,712,56,bodyFont);
+        LabelAt(appearancePage,"横条预览",24,250,300,24,bodyFont);
+        preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;
+        preview.SetBounds(P(24),P(282),P(712),P(64));appearancePage.Controls.Add(preview);
+        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,P(350),712,20,smallFont);
+        preview.SizeChanged+=delegate{previewCaption.Top=preview.Bottom+P(8);};
 
         LabelAt(collectionPage,"刷新间隔",24,24,130,30,bodyFont);
         SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",170,20,566,36);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
@@ -170,7 +178,7 @@ internal sealed class SettingsForm : Form
         dismiss.SetBounds(right-P(28),P(22),P(28),P(28));pageChoice.Width=right-P(24);context.Width=right-P(24);
         clearFilters.Left=right-clearFilters.Width;deviceFilter.Width=Math.Max(P(110),clearFilters.Left-P(10)-deviceFilter.Left);
         detailToggle.Left=right-detailToggle.Width;layoutPreview.Width=detailToggle.Left-P(32);resultCount.Width=layoutPreview.Width;
-        details.Width=right-P(24);done.Left=right-done.Width;applyButton.Left=done.Left-P(10)-applyButton.Width;cancel.Left=applyButton.Left-P(10)-cancel.Width;
+        details.Width=right-P(24);preview.Width=right-P(24);done.Left=right-done.Width;applyButton.Left=done.Left-P(10)-applyButton.Width;cancel.Left=applyButton.Left-P(10)-cancel.Width;
         status.Width=Math.Max(P(60),cancel.Left-status.Left-P(12));
         foreach(var control in new Control[]{themeChoice,monitor,intervalChoice,gpu,permission})control.Width=Math.Max(P(160),right-control.Left);
     }
@@ -370,6 +378,7 @@ internal sealed class SettingsForm : Form
                 UpdateDetail();
             }
         }
+        if(initialized)RefreshPreview();
         UpdateStatus();
     }
     private void RebuildChoices()
@@ -403,6 +412,33 @@ internal sealed class SettingsForm : Form
         layoutPreview.Text=selectedIds.Count==0?"请至少选择一项指标":previewLayout==null?"已显示 "+selectedIds.Count+" 项 · 按顺序自动换行":previewLayout(CurrentDraft());
         tips.SetToolTip(layoutPreview,layoutPreview.Text+"\n实际读数变长时，行数可能增加。");
         context.Text=SelectedKey(monitor).Replace(@"\\.\DISPLAY","显示器 ")+" · 顶部停靠 · "+selectedIds.Count+" 项";
+        RefreshPreview();
+    }
+    private void RefreshPreview()
+    {
+        if(!initialized)return;
+        var target=SelectedScreen();
+        preview.SetData(CurrentDraft(),target,ScaleFor(target));
+        previewCaption.Text=preview.RenderScale>0
+            ?"按实际宽度缩放 "+(int)Math.Round(preview.RenderScale*100)+"%；显示当前读数。"
+            :"选择指标后显示横条预览。";
+        previewCaption.Top=preview.Bottom+P(8);
+    }
+    private Screen SelectedScreen()
+    {
+        string key=SelectedKey(monitor);
+        foreach(var item in Screen.AllScreens)if(item.DeviceName==key)return item;
+        return Screen.AllScreens.FirstOrDefault(s=>s.Primary)??Screen.AllScreens.FirstOrDefault();
+    }
+    private float ScaleFor(Screen target)
+    {
+        if(target==null)return scale;
+        float known;
+        if(screenScales.TryGetValue(target.DeviceName,out known))return known;
+        using(var probe=new Form{StartPosition=FormStartPosition.Manual,Location=target.Bounds.Location,Size=new Size(1,1),AutoScaleMode=AutoScaleMode.None,ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.None})
+            known=Native.GetDpiForWindow(probe.Handle)/96f;
+        screenScales[target.DeviceName]=known;
+        return known;
     }
     private void UpdateStatus()
     {
@@ -434,6 +470,7 @@ internal sealed class SettingsForm : Form
     private void ApplyPalette()
     {
         colors=Palette.For(ThemeChoice);BackColor=colors.Background;ForeColor=colors.Ink;ApplyColors(this);
+        preview.Colors=colors;preview.Invalidate();
         foreach(var control in new Control[]{footer,searchFrame,search,grid,details,emptyState})control.BackColor=colors.Surface;
         // The permission status reads as page text, not as an empty panel when it holds one line.
         permission.BackColor=colors.Background;

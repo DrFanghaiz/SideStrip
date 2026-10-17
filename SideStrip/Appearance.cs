@@ -399,6 +399,141 @@ internal sealed class ThemedComboBox : ActionButton
     }
 }
 
+// Draws the strip at its real width and row count, using the current draft styles and live readings.
+internal sealed class StripPreview : Control
+{
+    public Palette Colors;
+    public Func<string,MetricInfo> Lookup;
+    public float ScaleFactor=1;
+    private AppSettings draft;
+    private Screen screen;
+    private StripLayoutResult layout;
+    private string failure;
+    private float dpiScale=1;
+    private Font labelFont,valueFont;
+    private bool resizing;
+
+    public StripPreview()
+    {
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
+        TabStop=false;AccessibleRole=AccessibleRole.Graphic;
+    }
+
+    public float RenderScale{get{return layout==null||Width<=0?0f:Width/(float)layout.Width;}}
+
+    public void SetData(AppSettings options,Screen target,float targetScale)
+    {
+        draft=options==null?null:options.Copy();screen=target;
+        if(targetScale>0.1f)dpiScale=targetScale;
+        Rebuild();
+    }
+
+    private MetricInfo Find(string id)
+    {
+        MetricInfo item=Lookup==null?null:Lookup(id);
+        return item??MetricCatalog.Unknown(id);
+    }
+
+    private static int TextWidth(IDeviceContext context,string text,Font font)
+    {return TextRenderer.MeasureText(context,text,font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;}
+
+    private void Rebuild()
+    {
+        layout=null;failure=null;
+        if(draft==null||screen==null||Width<=0){UpdateHeight();Invalidate();return;}
+        string[] ids=draft.MetricIds;
+        if(ids==null||ids.Length==0){failure="尚未选择指标";UpdateHeight();Invalidate();return;}
+        try
+        {
+            var widths=new int[ids.Length];
+            using(var context=CreateGraphics())
+            using(var labels=new Font("Microsoft YaHei UI",11*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var values=new Font("Segoe UI",13.5f*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
+                for(int i=0;i<ids.Length;i++)widths[i]=Measure(context,Find(ids[i]),labels,values);
+            layout=StripLayout.Create(ids,widths,screen.Bounds.Width,5000,dpiScale);
+        }
+        catch(ArgumentException error){failure=error.Message;}
+        UpdateHeight();Invalidate();
+    }
+
+    private int Measure(IDeviceContext context,MetricInfo item,Font labels,Font values)
+    {
+        var style=draft.StyleFor(item.Id);
+        var named=item.Copy();named.ShortName=MetricCatalog.DisplayName(item,style);
+        int valueWidth=Math.Max(TextWidth(context,MetricCatalog.Reserve(item,style),values),TextWidth(context,MetricCatalog.Format(item,style),values));
+        int nameWidth=Math.Min((int)Math.Round(126*dpiScale),TextWidth(context,named.ShortName,labels));
+        return nameWidth+valueWidth+(int)Math.Round(2*dpiScale)+2*(int)Math.Round(4*dpiScale);
+    }
+
+    private void UpdateHeight()
+    {
+        if(resizing)return;
+        int next=layout==null?(int)Math.Round(44*ScaleFactor):(int)Math.Round(layout.Height*(Width/(float)layout.Width));
+        next=Math.Max(next,(int)Math.Round(32*ScaleFactor));
+        next=Math.Min(next,(int)Math.Round(230*ScaleFactor));
+        if(Height==next)return;
+        resizing=true;Height=next;resizing=false;
+    }
+
+    private void EnsureFonts(float factor)
+    {
+        float labelSize=11*dpiScale*factor,valueSize=13.5f*dpiScale*factor;
+        if(labelFont!=null&&valueFont!=null&&Math.Abs(labelFont.Size-labelSize)<0.05f&&Math.Abs(valueFont.Size-valueSize)<0.05f)return;
+        if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();
+        labelFont=new Font("Microsoft YaHei UI",labelSize,FontStyle.Regular,GraphicsUnit.Pixel);
+        valueFont=new Font("Segoe UI",valueSize,FontStyle.Regular,GraphicsUnit.Pixel);
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {base.OnSizeChanged(e);if(resizing)return;UpdateHeight();Invalidate();}
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g=e.Graphics;g.Clear(Colors==null?BackColor:Colors.Background);
+        if(Colors==null)return;
+        if(layout==null||layout.Width<=0)
+        {
+            TextRenderer.DrawText(g,failure??"暂无预览",Font,ClientRectangle,Colors.Muted,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak);
+            return;
+        }
+        float factor=Width/(float)layout.Width;
+        EnsureFonts(factor);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        var card=new RectangleF(0,0,Width-1,Math.Max(1,Height-1));
+        Ui.Fill(g,Colors.Bar,card,8*ScaleFactor);
+        using(var path=Ui.Round(card,8*ScaleFactor))using(var pen=new Pen(Colors.Line))g.DrawPath(pen,path);
+        int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
+        for(int i=0;i<layout.Cells.Length;i++)
+        {
+            var cell=layout.Cells[i];var b=cell.Bounds;
+            int x=(int)Math.Round(b.X*factor),y=(int)Math.Round(b.Y*factor);
+            int w=(int)Math.Round(b.Width*factor),h=(int)Math.Round(b.Height*factor);
+            var item=Find(cell.Id);var style=draft.StyleFor(cell.Id);
+            string name=MetricCatalog.DisplayName(item,style);
+            int nameWidth=Math.Min(cap,TextWidth(g,name,labelFont));
+            var nameRect=new Rectangle(x+pad2,y,nameWidth,h);
+            var valueRect=new Rectangle(nameRect.Right+gap,y,x+w-nameRect.Right-pad8,h);
+            TextRenderer.DrawText(g,MetricCatalog.Format(item,style),valueFont,valueRect,Colors.Ink,
+                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g,name,labelFont,nameRect,Colors.Muted,
+                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            bool last=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=b.Top;
+            if(!last)using(var pen=new Pen(Colors.Line))
+                g.DrawLine(pen,x+w-1,y+(int)Math.Round(7*dpiScale*factor),x+w-1,y+h-(int)Math.Round(7*dpiScale*factor));
+        }
+        int icon=(int)Math.Round(18*dpiScale*factor),inset=(int)Math.Round(9*dpiScale*factor);
+        Ui.Icon(g,"settings",Colors.Muted,Width-(int)Math.Round(59*dpiScale*factor),inset,icon);
+        Ui.Icon(g,"more",Colors.Muted,Width-(int)Math.Round(27*dpiScale*factor),inset,icon);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if(disposing){if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();}
+        base.Dispose(disposing);
+    }
+}
+
 internal sealed class MenuPalette : ProfessionalColorTable
 {
     private readonly Palette palette;
