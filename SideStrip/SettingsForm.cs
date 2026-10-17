@@ -83,7 +83,7 @@ internal sealed class SettingsForm : Form
         addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);RebuildGrid();Changed();};
         removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);RebuildGrid();Changed();};
         searchFrame.SetBounds(P(24),P(48),P(260),P(34));toolbar.Controls.Add(searchFrame);
-        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){using(var path=Ui.Round(new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1),P(7)))using(var pen=new Pen(search.Focused?colors.Accent:colors.Line))e.Graphics.DrawPath(pen,path);};
+        searchFrame.Paint+=delegate(object sender,PaintEventArgs e){using(var path=Ui.Round(new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1),P(8)))using(var pen=new Pen(search.Focused?colors.Accent:colors.Line))e.Graphics.DrawPath(pen,path);};
         search.Name="metricSearch";search.AccessibleName="搜索指标或设备";search.BorderStyle=BorderStyle.None;search.Font=bodyFont;
         LabelAt(searchFrame,"搜索",10,7,40,22,bodyFont);
         search.SetBounds(P(52),P(8),P(198),P(22));searchFrame.Controls.Add(search);
@@ -111,15 +111,14 @@ internal sealed class SettingsForm : Form
         emptyState.Name="emptyState";emptyState.Font=bodyFont;emptyState.TextAlign=ContentAlignment.MiddleCenter;emptyState.Dock=DockStyle.Fill;
         gridHost.Controls.Add(emptyState);emptyState.Visible=false;
 
-        LabelAt(appearancePage,"外观",24,18,600,24,smallFont);
-        LabelAt(appearancePage,"主题",24,58,130,30,bodyFont);
-        SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",170,54,566,36);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
-        LabelAt(appearancePage,"停靠显示器",24,121,130,30,bodyFont);
-        ComboAt(appearancePage,monitor,"monitor","停靠显示器",170,117,566);
+        LabelAt(appearancePage,"主题",24,30,130,30,bodyFont);
+        SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",170,26,566,36);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
+        LabelAt(appearancePage,"主题可在此预览；点击“应用”后更新横条并保留设置窗口。",24,76,712,20,smallFont);
+        LabelAt(appearancePage,"停靠显示器",24,126,130,30,bodyFont);
+        ComboAt(appearancePage,monitor,"monitor","停靠显示器",170,122,566);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
-        LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,176,712,56,bodyFont);
-        LabelAt(appearancePage,"主题可以在此预览；点击“应用”后更新横条并保留设置窗口。",24,260,712,44,smallFont);
+        LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,174,712,56,bodyFont);
 
         LabelAt(collectionPage,"刷新间隔",24,24,130,30,bodyFont);
         SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",170,20,566,36);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
@@ -128,12 +127,12 @@ internal sealed class SettingsForm : Form
         gpu.Items.Add(new Choice("","自动选择"));if(current.GpuId.Length!=0)gpu.Items.Add(new Choice(current.GpuId,"已保存显卡 · 暂不可用"));SelectChoice(gpu,current.GpuId);
         LabelAt(collectionPage,"默认显卡用于常用 GPU 指标。选择设备专属传感器时，始终读取对应设备。",24,144,712,43,smallFont);
         LabelAt(collectionPage,"硬件读取",24,215,500,24,bodyFont);
-        ReadOnlyAt(collectionPage,permission,"permissionStatus","硬件读取权限",24,254,712,62);
-        LabelAt(collectionPage,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",24,330,712,25,smallFont);
-        ButtonAt(collectionPage,discover,"discover","刷新设备与指标",24,386,180);
+        ReadOnlyAt(collectionPage,permission,"permissionStatus","硬件读取权限",24,254,712,40);
+        LabelAt(collectionPage,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",24,306,712,25,smallFont);
+        ButtonAt(collectionPage,discover,"discover","刷新设备与指标",24,356,180);
         discover.Click+=delegate{discovering=true;formError=null;UpdateStatus();requestDiscovery();};
-        PlaceLabel(collectionPage,discoveryStatus,"",220,385,516,45,smallFont);discoveryStatus.Name="discoveryStatus";
-        LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,458,712,25,smallFont);
+        PlaceLabel(collectionPage,discoveryStatus,"",220,355,516,45,smallFont);discoveryStatus.Name="discoveryStatus";
+        LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,428,712,25,smallFont);
 
         ButtonAt(footer,more,"barMenu","更多",24,18,70);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
         more.Click+=delegate{this.monitorMenu.Show(more,new Point(0,more.Height));};
@@ -235,7 +234,9 @@ internal sealed class SettingsForm : Form
         else
         {
             e.PaintContent(e.ClipBounds);
-            using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,bounds.Left+P(6),bounds.Bottom-P(7),bounds.Right-P(8),bounds.Bottom-P(7));
+            // The edit affordance follows the current row instead of underlining every label cell.
+            if(grid.CurrentRow!=null&&grid.CurrentRow.Index==e.RowIndex)
+                using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,bounds.Left+P(6),bounds.Bottom-P(7),bounds.Right-P(8),bounds.Bottom-P(7));
         }
         e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;
     }
@@ -336,6 +337,15 @@ internal sealed class SettingsForm : Form
         if(details.Text==text)return;
         int scroll=(int)Native.SendMessage(details.Handle,0xCE,IntPtr.Zero,IntPtr.Zero);details.Text=text;
         Native.SendMessage(details.Handle,0xB6,IntPtr.Zero,new IntPtr(scroll));details.AccessibleDescription=text;
+        ScrollToFit(details);
+    }
+    private void ScrollToFit(TextBox box)
+    {
+        if(colors==null)return;
+        var size=TextRenderer.MeasureText(box.Text,box.Font,new Size(Math.Max(1,box.ClientSize.Width-2),int.MaxValue),
+            TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl);
+        var wanted=size.Height>box.ClientSize.Height-4?ScrollBars.Vertical:ScrollBars.None;
+        if(box.ScrollBars!=wanted){box.ScrollBars=wanted;Native.SetWindowTheme(box.Handle,colors.Dark?"DarkMode_Explorer":null,null);}
     }
     private void ShowPage()
     {
@@ -375,7 +385,7 @@ internal sealed class SettingsForm : Form
         foreach(var item in catalogue.Values.Where(m=>m.Group=="GPU"&&m.Id.StartsWith("lhm:",StringComparison.Ordinal)).GroupBy(m=>m.DeviceId))gpu.Items.Add(new Choice(item.Key,item.First().Device));
         SelectChoice(gpu,gpuId);if(gpu.SelectedIndex<0){gpu.Items.Add(new Choice(gpuId,"已保存显卡 · 暂不可用"));gpu.SelectedIndex=gpu.Items.Count-1;}
     }
-    public void UpdatePermission(string message){permission.Text=message;permission.AccessibleDescription=message;}
+    public void UpdatePermission(string message){permission.Text=message;permission.AccessibleDescription=message;ScrollToFit(permission);}
     private AppSettings CurrentDraft()
     {
         var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
@@ -400,7 +410,9 @@ internal sealed class SettingsForm : Form
         discover.Enabled=!discovering;discover.Text=discovering?"正在发现…":"刷新设备与指标";
         discoveryStatus.Text=discovering?"正在发现设备与传感器…":"指标库 "+catalogue.Count+" 项。连接设备后可在此刷新。";
         bool changed=IsChanged()||grid.IsCurrentCellDirty;applyButton.Enabled=changed&&selectedIds.Count!=0;done.Enabled=selectedIds.Count!=0;
-        status.Text=formError??(changed?"有未应用的更改":"已应用");status.ForeColor=formError==null?colors.Muted:colors.Warning;
+        string label=formError??(changed?"有未应用的更改":"已应用");
+        status.Text="● "+label;
+        status.ForeColor=formError!=null?colors.Warning:changed?colors.Accent:colors.Muted;
         status.AccessibleDescription=formError??lastMessage;tips.SetToolTip(status,formError??lastMessage);
     }
     private void ShowError(string message){formError=message;UpdateStatus();}
@@ -422,13 +434,17 @@ internal sealed class SettingsForm : Form
     private void ApplyPalette()
     {
         colors=Palette.For(ThemeChoice);BackColor=colors.Background;ForeColor=colors.Ink;ApplyColors(this);
-        foreach(var control in new Control[]{footer,searchFrame,search,grid,details,permission,emptyState})control.BackColor=colors.Surface;
+        foreach(var control in new Control[]{footer,searchFrame,search,grid,details,emptyState})control.BackColor=colors.Surface;
+        // The permission status reads as page text, not as an empty panel when it holds one line.
+        permission.BackColor=colors.Background;
         foreach(Control control in footer.Controls)control.BackColor=colors.Surface;
         grid.BackgroundColor=colors.Surface;grid.GridColor=colors.Line;
         grid.DefaultCellStyle.BackColor=colors.Surface;grid.DefaultCellStyle.ForeColor=colors.Ink;
         grid.DefaultCellStyle.SelectionBackColor=colors.Hover;grid.DefaultCellStyle.SelectionForeColor=colors.Ink;
         grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         grid.ColumnHeadersDefaultCellStyle.Font=smallFont;grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
+        // Read-only text uses the native scrollbar; ask uxtheme for the dark variant instead of leaving a white bar in dark mode.
+        foreach(var box in new[]{details,permission})Native.SetWindowTheme(box.Handle,colors.Dark?"DarkMode_Explorer":null,null);
         UpdateStatus();Invalidate(true);
     }
     private void ApplyColors(Control parent)

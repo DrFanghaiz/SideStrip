@@ -438,8 +438,9 @@ internal sealed class MonitorBar : Form
     {
         base.OnPaint(e);if(layout==null)return;
         var g=e.Graphics;
-        foreach(var cell in layout.Cells)
+        for(int i=0;i<layout.Cells.Length;i++)
         {
+            var cell=layout.Cells[i];
             var item=FindMetric(cell.Id).Copy();var style=settings.StyleFor(cell.Id);item.ShortName=MetricCatalog.DisplayName(item,style);
             MetricInfo live;string text=current.TryGetValue(cell.Id,out live)?MetricCatalog.Format(live,style):"—";
             var bounds=cell.Bounds;
@@ -448,7 +449,8 @@ internal sealed class MonitorBar : Form
             var valueRect=new Rectangle(nameRect.Right+P(4),bounds.Y,bounds.Right-nameRect.Right-P(8),bounds.Height);
             TextRenderer.DrawText(g,item.ShortName,labelFont,nameRect,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g,text,valueFont,valueRect,samplingError==null?colors.Ink:colors.Warning,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-            using(var line=new Pen(colors.Line))g.DrawLine(line,bounds.Right-1,bounds.Y+P(7),bounds.Right-1,bounds.Bottom-P(7));
+            bool lastInRow=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=cell.Bounds.Top;
+            if(!lastInRow)using(var line=new Pen(colors.Line))g.DrawLine(line,bounds.Right-1,bounds.Y+P(7),bounds.Right-1,bounds.Bottom-P(7));
         }
         using(var line=new Pen(colors.Line))g.DrawLine(line,0,Height-1,Width,Height-1);
     }

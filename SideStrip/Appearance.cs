@@ -188,7 +188,7 @@ internal class ActionButton : Button
     public Palette Colors;
     public bool Primary, Quiet;
     public float ScaleFactor=1;
-    private readonly MotionValue hover;
+    protected readonly MotionValue hover;
     private bool pressed;
     public ActionButton()
     {
@@ -368,12 +368,22 @@ internal sealed class ThemedComboBox : ActionButton
         if(Items.Count>0&&next!=selected){SelectedIndex=next;if(SelectionChangeCommitted!=null)SelectionChangeCommitted(this,EventArgs.Empty);}
         e.Handled=true;e.SuppressKeyPress=true;
     }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(Colors==null)return;
+        var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
+        var bounds=new RectangleF(0,0,Width-1,Height-1);
+        Ui.Fill(g,Ui.Blend(Colors.Surface,Colors.Hover,hover.Value*0.55f),bounds,8*ScaleFactor);
+        Color border=Focused?Colors.Accent:hover.Value>0?Ui.Blend(Colors.Line,Colors.Muted,hover.Value*0.6f):Colors.Line;
+        using(var path=Ui.Round(bounds,8*ScaleFactor))using(var pen=new Pen(border,1f))g.DrawPath(pen,path);
+        DrawContent(g,Enabled?Colors.Ink:Colors.Muted);
+    }
     protected override void DrawContent(Graphics g,Color color)
     {
-        int arrow=(int)(23*ScaleFactor);
-        TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(4*ScaleFactor),0,Width-arrow,Height),Enabled?Colors.Ink:Colors.Muted,
-            TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-        Ui.Icon(g,"down",Colors.Muted,Width-19*ScaleFactor,(Height-15*ScaleFactor)/2,15*ScaleFactor);
+        int pad=(int)(10*ScaleFactor),arrow=(int)(26*ScaleFactor);
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(pad,0,Width-pad-arrow,Height),color,
+            TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        Ui.Icon(g,"down",Colors.Muted,Width-(int)(20*ScaleFactor),(Height-(int)(15*ScaleFactor))/2,15*ScaleFactor);
     }
     protected override AccessibleObject CreateAccessibilityInstance(){return new SelectionAccessibleObject(this);}
     protected override void Dispose(bool disposing){if(disposing)menu.Dispose();base.Dispose(disposing);}

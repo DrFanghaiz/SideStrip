@@ -53,6 +53,8 @@ internal static class Native
     internal static extern bool DestroyIcon(IntPtr icon);
     [DllImport("dwmapi.dll")]
     internal static extern int DwmSetWindowAttribute(IntPtr window, uint attribute, ref int value, int size);
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    internal static extern int SetWindowTheme(IntPtr window, string appName, string idList);
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
     [StructLayout(LayoutKind.Sequential)]
