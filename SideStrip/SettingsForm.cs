@@ -20,7 +20,7 @@ internal sealed class SettingsForm : Form
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly HashSet<string> commonIds=new HashSet<string>(MetricCatalog.Common().Select(m=>m.Id),StringComparer.Ordinal);
     private readonly float scale;
-    private readonly Font bodyFont,smallFont,navFont,titleFont,pageTitleFont;
+    private readonly Font bodyFont,smallFont,navFont,titleFont;
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
     private readonly Panel metricPage=new Panel(),appearancePage=new Panel(),collectionPage=new Panel();
@@ -65,16 +65,15 @@ internal sealed class SettingsForm : Form
         bodyFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         smallFont=new Font("Microsoft YaHei UI",11*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         navFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
-        titleFont=new Font("Microsoft YaHei UI",20*scale,FontStyle.Bold,GraphicsUnit.Pixel);
-        pageTitleFont=new Font("Microsoft YaHei UI",16*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        titleFont=new Font("Microsoft YaHei UI",22*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         Font=bodyFont;colors=Palette.For(current.Theme,current.Accent);
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
 
         // Left navigation rail: title, three keyboard-operable pages and a quiet version stamp.
         sidebar.Name="settingsSidebar";sidebar.TabIndex=0;sidebar.BackColor=colors.Background;Controls.Add(sidebar);
         sidebar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.55f),1f))e.Graphics.DrawLine(pen,sidebar.Width-1,0,sidebar.Width-1,sidebar.Height);};
-        var navTitle=LabelAt(sidebar,"SideStrip",24,26,132,32,titleFont);navTitle.Name="sidebarTitle";navTitle.MouseDown+=DragWindow;
-        var navSubtitle=LabelAt(sidebar,"副屏性能监控",24,60,140,20,smallFont);navSubtitle.Name="sidebarSubtitle";navSubtitle.MouseDown+=DragWindow;
+        var navTitle=LabelAt(sidebar,"SideStrip",24,24,128,32,titleFont);navTitle.Name="sidebarTitle";navTitle.MouseDown+=DragWindow;
+        var navSubtitle=LabelAt(sidebar,"副屏性能监控",24,56,128,16,smallFont);navSubtitle.Name="sidebarSubtitle";navSubtitle.MouseDown+=DragWindow;
         navItems=new NavItem[3];
         string[] navLabels={"指标","外观","采集"},navGlyphs={"chart","sun","cpu"};
         for(int i=0;i<3;i++)
@@ -85,7 +84,7 @@ internal sealed class SettingsForm : Form
             item.Click+=delegate{SelectPage(pageIndex);};
             sidebar.Controls.Add(item);navItems[i]=item;
         }
-        version=LabelAt(sidebar,"v0.7",24,0,120,20,smallFont);version.Name="sidebarVersion";version.MouseDown+=DragWindow;
+        version=LabelAt(sidebar,"v0.7",24,0,128,16,smallFont);version.Name="sidebarVersion";version.MouseDown+=DragWindow;
         sidebar.MouseDown+=DragWindow;
 
         content.Name="settingsContent";content.TabIndex=1;Controls.Add(content);
@@ -97,68 +96,68 @@ internal sealed class SettingsForm : Form
         appearancePage.Visible=collectionPage.Visible=false;metricPage.Visible=true;
 
         // 指标页: page heading, one add entry, the selected-only table, summary and optional details.
-        pageTitles[0]=LabelAt(metricPage,"横条指标",24,22,300,28,pageTitleFont);pageTitles[0].Name="metricsTitle";
-        pageDescs[0]=LabelAt(metricPage,"只显示横条上已选的指标；取消勾选即移除，简称、精度和顺序都在行内完成。",24,54,500,20,smallFont);
-        ButtonAt(metricPage,addMetric,"addMetric","添加指标",0,22,96);addMetric.AccessibleDescription="打开指标目录，勾选要加入横条的项目。";
+        pageTitles[0]=LabelAt(metricPage,"横条指标",24,24,320,32,titleFont);pageTitles[0].Name="metricsTitle";
+        pageDescs[0]=LabelAt(metricPage,"只显示横条上已选的指标；取消勾选即移除，简称、精度和顺序都在行内完成。",24,56,512,16,smallFont);
+        ButtonAt(metricPage,addMetric,"addMetric","添加指标",0,24,96);addMetric.AccessibleDescription="打开指标目录，勾选要加入横条的项目。";
         addMetric.Click+=delegate{OpenAddMetrics();};
         metricPage.Controls.Add(gridHost);gridHost.Name="metricGridHost";
         ConfigureGrid();gridHost.Controls.Add(grid);
         emptyState.Name="emptyState";emptyState.Font=bodyFont;emptyState.TextAlign=ContentAlignment.MiddleCenter;emptyState.Dock=DockStyle.Fill;
         gridHost.Controls.Add(emptyState);emptyState.Visible=false;
         summary.Name="metricSummary";metricPage.Controls.Add(summary);
-        PlaceLabel(summary,layoutPreview,"",0,5,380,22,bodyFont);layoutPreview.Name="layoutPreview";
-        PlaceLabel(summary,resultCount,"",0,30,380,17,smallFont);resultCount.Name="resultCount";
-        ButtonAt(summary,detailToggle,"detailToggle","来源与读取状态",0,11,130);detailToggle.Quiet=true;
+        PlaceLabel(summary,layoutPreview,"",0,8,384,24,bodyFont);layoutPreview.Name="layoutPreview";
+        PlaceLabel(summary,resultCount,"",0,32,384,16,smallFont);resultCount.Name="resultCount";
+        ButtonAt(summary,detailToggle,"detailToggle","来源与读取状态",0,16,128);detailToggle.Quiet=true;
         detailToggle.Click+=delegate{detailPanel.Visible=!detailPanel.Visible;detailToggle.Text=detailPanel.Visible?"收起详情":"来源与读取状态";Arrange();UpdateDetail();};
         detailPanel.Name="detailPanel";detailPanel.Visible=false;metricPage.Controls.Add(detailPanel);
-        ReadOnlyAt(detailPanel,details,"metricDetail","当前指标的设备、来源、状态及完整 ID",0,6,400,86);
-        ButtonAt(detailPanel,resetStyle,"resetStyle","恢复此项默认显示",0,96,168);resetStyle.Quiet=true;
+        ReadOnlyAt(detailPanel,details,"metricDetail","当前指标的设备、来源、状态及完整 ID",8,8,400,80);
+        ButtonAt(detailPanel,resetStyle,"resetStyle","恢复此项默认显示",8,88,160);resetStyle.Quiet=true;
         resetStyle.Click+=delegate{if(CurrentId==null||!FinishEdit())return;draft.MetricStyles.Remove(CurrentId);updating=true;SyncRow(grid.CurrentRow,true);updating=false;Changed();UpdateDetail();};
-        detailHint=LabelAt(detailPanel,"只恢复当前指标的简称与精度。",178,102,300,20,smallFont);
+        detailHint=LabelAt(detailPanel,"只恢复当前指标的简称与精度。",176,96,304,16,smallFont);
 
         // 外观页: theme, accent, monitor and the live strip preview.
-        pageTitles[1]=LabelAt(appearancePage,"外观",24,22,300,28,pageTitleFont);pageTitles[1].Name="appearanceTitle";
-        pageDescs[1]=LabelAt(appearancePage,"主题、配色和停靠显示器；更改会即时反映在预览里。",24,54,500,20,smallFont);
-        themeLabel=LabelAt(appearancePage,"主题",24,100,96,30,bodyFont);
-        SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",132,96,400,36);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
-        accentLabel=LabelAt(appearancePage,"配色",24,150,96,30,bodyFont);
-        SegmentAt(appearancePage,accentChoice,"accentChoice","配色主题",132,146,400,36);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
-        appearanceHint=LabelAt(appearancePage,"Apple 蓝为默认，Claude 陶土可选；配色会即时反映在下方预览。",24,190,500,20,smallFont);
-        monitorLabel=LabelAt(appearancePage,"停靠显示器",24,228,96,30,bodyFont);
-        ComboAt(appearancePage,monitor,"monitor","停靠显示器",132,224,400);
+        pageTitles[1]=LabelAt(appearancePage,"外观",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
+        pageDescs[1]=LabelAt(appearancePage,"主题、配色和停靠显示器；更改会即时反映在预览里。",24,56,512,16,smallFont);
+        themeLabel=LabelAt(appearancePage,"主题",24,88,128,32,bodyFont);
+        SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",168,88,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
+        accentLabel=LabelAt(appearancePage,"配色",24,144,128,32,bodyFont);
+        SegmentAt(appearancePage,accentChoice,"accentChoice","配色主题",168,144,400,32);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
+        appearanceHint=LabelAt(appearancePage,"Apple 蓝为默认，Claude 陶土可选；配色会即时反映在下方预览。",24,200,512,16,smallFont);
+        monitorLabel=LabelAt(appearancePage,"停靠显示器",24,240,128,32,bodyFont);
+        ComboAt(appearancePage,monitor,"monitor","停靠显示器",168,240,400);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
-        monitorHint=LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,268,500,50,smallFont);
-        previewHeading=LabelAt(appearancePage,"横条预览",24,332,300,24,bodyFont);
+        monitorHint=LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,296,512,32,smallFont);
+        previewHeading=LabelAt(appearancePage,"横条预览",24,336,512,24,bodyFont);
         preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;preview.Colors=colors;
-        preview.SetBounds(P(24),P(360),P(592),P(64));appearancePage.Controls.Add(preview);
-        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,0,500,20,smallFont);
-        preview.SizeChanged+=delegate{previewCaption.Top=preview.Bottom+P(8);};
+        preview.SetBounds(P(24),P(392),P(512),P(64));appearancePage.Controls.Add(preview);
+        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,0,512,16,smallFont);
+        preview.SizeChanged+=delegate{previewCaption.Top=PreviewCaptionTop();};
 
         // 采集页: interval, default GPU, permission and discovery.
-        pageTitles[2]=LabelAt(collectionPage,"采集",24,22,300,28,pageTitleFont);pageTitles[2].Name="collectionTitle";
-        pageDescs[2]=LabelAt(collectionPage,"刷新频率、默认显卡与硬件读取权限。",24,54,500,20,smallFont);
-        intervalLabel=LabelAt(collectionPage,"刷新间隔",24,100,96,30,bodyFont);
-        SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",132,96,400,36);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
-        gpuLabel=LabelAt(collectionPage,"默认显卡",24,150,96,30,bodyFont);
-        ComboAt(collectionPage,gpu,"gpu","常用 GPU 指标的默认显卡",132,146,400);
+        pageTitles[2]=LabelAt(collectionPage,"采集",24,24,320,32,titleFont);pageTitles[2].Name="collectionTitle";
+        pageDescs[2]=LabelAt(collectionPage,"刷新频率、默认显卡与硬件读取权限。",24,56,512,16,smallFont);
+        intervalLabel=LabelAt(collectionPage,"刷新间隔",24,88,128,32,bodyFont);
+        SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",168,88,400,32);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
+        gpuLabel=LabelAt(collectionPage,"默认显卡",24,144,128,32,bodyFont);
+        ComboAt(collectionPage,gpu,"gpu","常用 GPU 指标的默认显卡",168,144,400);
         gpu.Items.Add(new Choice("","自动选择"));if(current.GpuId.Length!=0)gpu.Items.Add(new Choice(current.GpuId,"已保存显卡 · 暂不可用"));SelectChoice(gpu,current.GpuId);
-        gpuHint=LabelAt(collectionPage,"默认显卡用于常用 GPU 指标。选择设备专属传感器时，始终读取对应设备。",24,188,500,42,smallFont);
-        hardwareLabel=LabelAt(collectionPage,"硬件读取",24,238,300,24,bodyFont);
-        ReadOnlyAt(collectionPage,permission,"permissionStatus","硬件读取权限",24,276,500,74);
-        permissionHint=LabelAt(collectionPage,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",24,358,500,20,smallFont);
-        ButtonAt(collectionPage,discover,"discover","刷新设备与指标",0,392,170);
+        gpuHint=LabelAt(collectionPage,"默认显卡用于常用 GPU 指标。选择设备专属传感器时，始终读取对应设备。",24,200,512,16,smallFont);
+        hardwareLabel=LabelAt(collectionPage,"硬件读取",24,240,128,40,bodyFont);hardwareLabel.TextAlign=ContentAlignment.TopLeft;
+        ReadOnlyAt(collectionPage,permission,"permissionStatus","硬件读取权限",168,240,400,40);
+        permissionHint=LabelAt(collectionPage,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",24,288,512,16,smallFont);
+        ButtonAt(collectionPage,discover,"discover","刷新设备与指标",24,328,176);
         discover.Click+=delegate{discovering=true;formError=null;UpdateStatus();requestDiscovery();};
-        PlaceLabel(collectionPage,discoveryStatus,"",182,390,318,44,smallFont);discoveryStatus.Name="discoveryStatus";
-        collectionNote=LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,440,500,20,smallFont);
+        PlaceLabel(collectionPage,discoveryStatus,"",208,328,360,32,smallFont);discoveryStatus.Name="discoveryStatus";
+        collectionNote=LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,384,512,16,smallFont);
 
         // Fixed action bar shared by all three pages.
-        ButtonAt(actionBar,more,"barMenu","更多",24,18,70);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
+        ButtonAt(actionBar,more,"barMenu","更多",24,16,64);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
         more.Click+=delegate{ShowMoreMenu();};
-        PlaceLabel(actionBar,status,"",106,21,200,25,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
-        ButtonAt(actionBar,cancel,"cancel","取消",0,18,86);cancel.Click+=delegate{Close();};
-        ButtonAt(actionBar,applyButton,"apply","应用",0,18,86);applyButton.Click+=delegate{Save(false);};
-        ButtonAt(actionBar,done,"save","完成",0,18,90);done.Primary=true;done.Click+=delegate{Save(true);};
+        PlaceLabel(actionBar,status,"",104,24,200,16,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
+        ButtonAt(actionBar,cancel,"cancel","取消",0,16,80);cancel.Click+=delegate{Close();};
+        ButtonAt(actionBar,applyButton,"apply","应用",0,16,80);applyButton.Click+=delegate{Save(false);};
+        ButtonAt(actionBar,done,"save","完成",0,16,88);done.Primary=true;done.Click+=delegate{Save(true);};
         more.Enabled=monitorMenu!=null&&monitorMenu.Items.Count>0;
         tips.SetToolTip(more,"隐藏、恢复或退出 SideStrip");
         CancelButton=cancel;
@@ -166,16 +165,16 @@ internal sealed class SettingsForm : Form
 
         // Reflection-compatible legacy controls stay alive but are never laid out on a visible page.
         legacy.Name="legacyControls";legacy.Visible=false;legacy.SetBounds(0,0,P(8),P(8));Controls.Add(legacy);
-        SegmentAt(legacy,pageChoice,"settingsPage","设置分类",0,0,300,32);
-        SegmentAt(legacy,scope,"metricScope","指标范围",0,40,264,32);
-        ButtonAt(legacy,addEveryday,"addEveryday","添加常用 7 项",310,40,146);
+        SegmentAt(legacy,pageChoice,"settingsPage","设置分类",0,0,320,32);
+        SegmentAt(legacy,scope,"metricScope","指标范围",0,40,320,32);
+        ButtonAt(legacy,addEveryday,"addEveryday","添加常用 7 项",0,80,160);
         addEveryday.AccessibleDescription="追加 CPU、CPU 温度、GPU、GPU 温度、内存、下载和上传；保留现有指标。";
         addEveryday.Click+=delegate{if(!FinishEdit())return;foreach(string id in Everyday)if(!selectedIds.Contains(id))selectedIds.Add(id);ShowSelected();Changed();};
-        ButtonAt(legacy,addResults,"addResults","勾选结果",466,40,92);
-        ButtonAt(legacy,removeResults,"removeResults","取消勾选",568,40,92);
+        ButtonAt(legacy,addResults,"addResults","勾选结果",0,120,160);
+        ButtonAt(legacy,removeResults,"removeResults","取消勾选",0,160,160);
         addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);RebuildGrid();Changed();};
         removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);RebuildGrid();Changed();};
-        searchFrame.SetBounds(P(0),P(80),P(260),P(34));legacy.Controls.Add(searchFrame);
+        searchFrame.SetBounds(P(0),P(200),P(264),P(32));legacy.Controls.Add(searchFrame);
         searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
             if(colors==null)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -184,25 +183,25 @@ internal sealed class SettingsForm : Form
             if(search.Focused)
             {
                 using(var glow=new Pen(Color.FromArgb(36,colors.Accent),P(4)))using(var path=Ui.Round(r,P(8)))g.DrawPath(glow,path);
-                using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(7)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
+                using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(8)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
             }
             else using(var path=Ui.Round(r,P(8)))using(var pen=new Pen(colors.Line,1f))g.DrawPath(pen,path);
-            using(var pen=new Pen(colors.Muted,1.4f)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawEllipse(pen,P(12),P(11),P(9),P(9));g.DrawLine(pen,P(19),P(18),P(23),P(22));}
+            using(var pen=new Pen(colors.Muted,1.4f)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawEllipse(pen,P(16),P(8),P(16),P(16));g.DrawLine(pen,P(28),P(20),P(32),P(24));}
         };
         search.Name="metricSearch";search.AccessibleName="搜索指标或设备";search.BorderStyle=BorderStyle.None;search.Font=bodyFont;
-        search.SetBounds(P(36),P(8),P(212),P(22));searchFrame.Controls.Add(search);
-        searchHint=LabelAt(searchFrame,"搜索指标或设备",36,8,212,22,bodyFont);
+        search.SetBounds(P(40),P(8),P(208),P(16));searchFrame.Controls.Add(search);
+        searchHint=LabelAt(searchFrame,"搜索指标或设备",40,8,208,16,bodyFont);
         searchHint.Cursor=Cursors.IBeam;searchHint.Click+=delegate{search.Focus();};searchFrame.Click+=delegate{search.Focus();};
         search.GotFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=false;};
         search.LostFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
         search.TextChanged+=delegate{searchHint.Visible=search.Text.Length==0&&!search.Focused;};
-        ComboAt(legacy,groupFilter,"groupFilter","指标分类",294,80,142);
-        ComboAt(legacy,deviceFilter,"deviceFilter","设备筛选",446,80,210);
-        ButtonAt(legacy,clearFilters,"clearFilters","清除",666,81,70);clearFilters.Quiet=true;
+        ComboAt(legacy,groupFilter,"groupFilter","指标分类",0,240,320);
+        ComboAt(legacy,deviceFilter,"deviceFilter","设备筛选",0,280,320);
+        ButtonAt(legacy,clearFilters,"clearFilters","清除",0,320,80);clearFilters.Quiet=true;
         clearFilters.Click+=delegate{search.Text="";groupFilter.SelectedIndex=deviceFilter.SelectedIndex=0;RebuildGrid();};
         groupFilter.Items.Add(new Choice("","全部分类"));groupFilter.SelectedIndex=0;
         deviceFilter.Items.Add(new Choice("","全部设备"));deviceFilter.SelectedIndex=0;
-        PlaceLabel(legacy,context,"",0,120,180,20,smallFont);context.Name="monitorContext";
+        PlaceLabel(legacy,context,"",0,352,160,16,smallFont);context.Name="monitorContext";
 
         pageChoice.SelectedIndexChanged+=delegate{ShowPage();};
         scope.SelectedIndexChanged+=delegate{if(!initialized)return;if(scope.SelectedIndex==0){search.Text="";groupFilter.SelectedIndex=deviceFilter.SelectedIndex=0;}RebuildGrid();};
@@ -219,23 +218,14 @@ internal sealed class SettingsForm : Form
     }
 
     private int P(float value){return (int)Math.Round(value*scale);}
-    private int ContentMargin
-    {
-        get
-        {
-            int available=ClientSize.Width-P(180);
-            // The fixed columns need 568 DIP; tighten the page margins when the work area forces a narrower window.
-            return available-P(48)>=P(568)?P(24):P(10);
-        }
-    }
     private Label LabelAt(Control parent,string text,int x,int y,int w,int h,Font font)
     {var label=new Label();PlaceLabel(parent,label,text,x,y,w,h,font);return label;}
     private void PlaceLabel(Control parent,Label label,string text,int x,int y,int w,int h,Font font)
-    {label.Text=text;label.Font=font;label.AutoEllipsis=true;label.SetBounds(P(x),P(y),P(w),P(h));parent.Controls.Add(label);}
+    {label.Text=text;label.Font=font;label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.SetBounds(P(x),P(y),P(w),P(h));parent.Controls.Add(label);}
     private void ButtonAt(Control parent,ActionButton button,string name,string text,int x,int y,int width)
     {button.Name=name;button.Text=text;button.AccessibleName=text;button.Font=bodyFont;button.ScaleFactor=scale;button.SetBounds(P(x),P(y),P(width),P(32));parent.Controls.Add(button);}
     private void ComboAt(Control parent,ThemedComboBox box,string name,string accessible,int x,int y,int width)
-    {box.Name=name;box.AccessibleName=accessible;box.Font=bodyFont;box.ScaleFactor=scale;box.SetBounds(P(x),P(y),P(width),P(34));parent.Controls.Add(box);}
+    {box.Name=name;box.AccessibleName=accessible;box.Font=bodyFont;box.ScaleFactor=scale;box.SetBounds(P(x),P(y),P(width),P(32));parent.Controls.Add(box);}
     private void SegmentAt(Control parent,SegmentedChoice choice,string name,string accessible,int x,int y,int width,int height)
     {choice.Name=name;choice.AccessibleName=accessible;choice.Font=bodyFont;choice.ScaleFactor=scale;choice.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(choice);}
     private void ReadOnlyAt(Control parent,TextBox box,string name,string accessible,int x,int y,int width,int height)
@@ -245,7 +235,7 @@ internal sealed class SettingsForm : Form
     {
         if(!initialized)return;
         int clientW=ClientSize.Width,clientH=ClientSize.Height;
-        int sideW=P(180),actionH=P(68);
+        int sideW=P(176),actionH=P(64);
         int contentW=Math.Max(P(320),clientW-sideW);
         int pageW=contentW,pageH=Math.Max(P(200),clientH-actionH);
         sidebar.SetBounds(0,0,sideW,clientH);
@@ -253,66 +243,66 @@ internal sealed class SettingsForm : Form
         actionBar.SetBounds(0,clientH-actionH,contentW,actionH);
         pageHost.SetBounds(0,0,contentW,clientH-actionH);
         metricPage.SetBounds(0,0,pageW,pageH);appearancePage.SetBounds(0,0,pageW,pageH);collectionPage.SetBounds(0,0,pageW,pageH);
-        int m=ContentMargin,inner=Math.Max(P(120),pageW-2*m);
-        navItems[0].SetBounds(P(12),P(104),P(156),P(40));
-        navItems[1].SetBounds(P(12),P(148),P(156),P(40));
-        navItems[2].SetBounds(P(12),P(192),P(156),P(40));
-        version.SetBounds(P(24),clientH-P(34),P(120),P(20));
+        int m=P(24),inner=Math.Max(P(120),pageW-P(48));
+        navItems[0].SetBounds(P(8),P(112),P(160),P(40));
+        navItems[1].SetBounds(P(8),P(160),P(160),P(40));
+        navItems[2].SetBounds(P(8),P(208),P(160),P(40));
+        version.SetBounds(P(24),clientH-P(24)-P(16),P(128),P(16));
 
-        int buttonY=P(18),statusY=P(21);
-        more.SetBounds(m,buttonY,P(70),P(32));
-        done.SetBounds(pageW-m-P(90),buttonY,P(90),P(32));
-        applyButton.SetBounds(done.Left-P(10)-P(86),buttonY,P(86),P(32));
-        cancel.SetBounds(applyButton.Left-P(10)-P(86),buttonY,P(86),P(32));
-        int statusLeft=more.Right+P(12);
-        status.SetBounds(statusLeft,statusY,Math.Max(P(60),cancel.Left-statusLeft-P(12)),P(25));
+        more.SetBounds(m,P(16),P(64),P(32));
+        done.SetBounds(pageW-m-P(88),P(16),P(88),P(32));
+        applyButton.SetBounds(done.Left-P(8)-P(80),P(16),P(80),P(32));
+        cancel.SetBounds(applyButton.Left-P(8)-P(80),P(16),P(80),P(32));
+        int statusLeft=m+P(64)+P(16);
+        status.SetBounds(statusLeft,P(24),Math.Max(P(64),cancel.Left-statusLeft-P(16)),P(16));
 
+        int titleWidth=Math.Max(P(128),pageW-P(160));
         for(int i=0;i<3;i++)
         {
-            pageTitles[i].SetBounds(m,P(22),Math.Max(P(120),pageW-2*m-P(120)),P(28));
-            pageDescs[i].SetBounds(m,P(54),Math.Max(P(120),pageW-2*m-P(120)),P(20));
+            pageTitles[i].SetBounds(m,P(24),titleWidth,P(32));
+            pageDescs[i].SetBounds(m,P(56),inner,P(16));
         }
-        addMetric.SetBounds(pageW-m-P(96),P(22),P(96),P(32));
+        addMetric.SetBounds(pageW-m-P(96),P(24),P(96),P(32));
 
-        int summaryH=P(54),detailH=P(130);
+        int summaryH=P(56),detailH=P(128);
         int summaryTop=pageH-summaryH;
         summary.SetBounds(m,summaryTop,inner,summaryH);
-        int gridTop=P(84);
+        int gridTop=P(88);
         int gridBottom=detailPanel.Visible?summaryTop-detailH:summaryTop;
         detailPanel.SetBounds(m,summaryTop-detailH,inner,detailH);
         gridHost.SetBounds(m,gridTop,inner,Math.Max(P(120),gridBottom-gridTop));
-        int summaryText=Math.Max(P(80),inner-P(130)-P(12));
-        layoutPreview.SetBounds(0,P(5),summaryText,P(22));
-        resultCount.SetBounds(0,P(30),summaryText,P(17));
-        detailToggle.SetBounds(inner-P(130),P(11),P(130),P(32));
-        details.SetBounds(0,P(6),inner,P(86));
-        resetStyle.SetBounds(0,P(96),P(168),P(32));
-        detailHint.SetBounds(P(178),P(102),Math.Max(P(80),inner-P(178)),P(20));
+        int summaryText=Math.Max(P(64),inner-P(128)-P(16));
+        layoutPreview.SetBounds(0,P(8),summaryText,P(24));
+        resultCount.SetBounds(0,P(32),summaryText,P(16));
+        detailToggle.SetBounds(inner-P(128),P(16),P(128),P(32));
+        details.SetBounds(P(8),P(8),inner-P(16),P(80));
+        resetStyle.SetBounds(P(8),P(88),P(160),P(32));
+        detailHint.SetBounds(P(176),P(96),Math.Max(P(64),inner-P(176)-P(8)),P(16));
 
-        int labelW=P(96),fieldX=m+P(108),fieldW=Math.Max(P(180),pageW-m-fieldX);
-        themeLabel.SetBounds(m,P(100),labelW,P(30));
-        themeChoice.SetBounds(fieldX,P(96),fieldW,P(36));
-        accentLabel.SetBounds(m,P(150),labelW,P(30));
-        accentChoice.SetBounds(fieldX,P(146),fieldW,P(36));
-        appearanceHint.SetBounds(m,P(190),inner,P(20));
-        monitorLabel.SetBounds(m,P(228),labelW,P(30));
-        monitor.SetBounds(fieldX,P(224),fieldW,P(34));
-        monitorHint.SetBounds(m,P(268),inner,P(50));
-        previewHeading.SetBounds(m,P(332),Math.Min(P(300),inner),P(24));
-        preview.SetBounds(m,P(360),inner,P(64));
-        previewCaption.SetBounds(m,preview.Bottom+P(8),inner,P(20));
+        int labelW=P(128),fieldX=P(168),fieldW=Math.Max(P(160),pageW-P(192));
+        themeLabel.SetBounds(m,P(88),labelW,P(32));
+        themeChoice.SetBounds(fieldX,P(88),fieldW,P(32));
+        accentLabel.SetBounds(m,P(144),labelW,P(32));
+        accentChoice.SetBounds(fieldX,P(144),fieldW,P(32));
+        appearanceHint.SetBounds(m,P(200),inner,P(16));
+        monitorLabel.SetBounds(m,P(240),labelW,P(32));
+        monitor.SetBounds(fieldX,P(240),fieldW,P(32));
+        monitorHint.SetBounds(m,P(296),inner,P(32));
+        previewHeading.SetBounds(m,P(336),inner,P(24));
+        preview.SetBounds(m,P(392),inner,P(64));
+        previewCaption.SetBounds(m,PreviewCaptionTop(),inner,P(16));
 
-        intervalLabel.SetBounds(m,P(100),labelW,P(30));
-        intervalChoice.SetBounds(fieldX,P(96),fieldW,P(36));
-        gpuLabel.SetBounds(m,P(150),labelW,P(30));
-        gpu.SetBounds(fieldX,P(146),fieldW,P(34));
-        gpuHint.SetBounds(m,P(188),inner,P(42));
-        hardwareLabel.SetBounds(m,P(238),Math.Min(P(300),inner),P(24));
-        permission.SetBounds(m,P(276),inner,P(74));
-        permissionHint.SetBounds(m,P(358),inner,P(20));
-        discover.SetBounds(m,P(392),Math.Min(P(170),inner),P(32));
-        discoveryStatus.SetBounds(m+P(182),P(390),Math.Max(P(80),inner-P(182)),P(44));
-        collectionNote.SetBounds(m,P(440),inner,P(20));
+        intervalLabel.SetBounds(m,P(88),labelW,P(32));
+        intervalChoice.SetBounds(fieldX,P(88),fieldW,P(32));
+        gpuLabel.SetBounds(m,P(144),labelW,P(32));
+        gpu.SetBounds(fieldX,P(144),fieldW,P(32));
+        gpuHint.SetBounds(m,P(200),inner,P(16));
+        hardwareLabel.SetBounds(m,P(240),labelW,P(40));
+        permission.SetBounds(fieldX,P(240),fieldW,P(40));
+        permissionHint.SetBounds(m,P(288),inner,P(16));
+        discover.SetBounds(m,P(328),P(176),P(32));
+        discoveryStatus.SetBounds(P(208),P(328),Math.Max(P(64),pageW-P(232)),P(32));
+        collectionNote.SetBounds(m,P(384),inner,P(16));
         ThemeGridScrollbars();
     }
     private void ThemeGridScrollbars()
@@ -328,17 +318,18 @@ internal sealed class SettingsForm : Form
         grid.AllowUserToResizeColumns=false;grid.RowHeadersVisible=false;grid.MultiSelect=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
         grid.EditMode=DataGridViewEditMode.EditOnEnter;grid.BorderStyle=BorderStyle.None;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;grid.EnableHeadersVisualStyles=false;grid.ScrollBars=ScrollBars.Vertical;
-        grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=P(32);grid.RowTemplate.Height=P(42);
-        grid.DefaultCellStyle.Padding=new Padding(P(6),P(3),P(6),P(3));
-        grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="enabled",HeaderText="显示",Width=P(44),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=P(32);grid.RowTemplate.Height=P(40);
+        grid.DefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        grid.ColumnHeadersDefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="enabled",HeaderText="显示",Width=P(48),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["enabled"].HeaderCell.Style.Alignment=DataGridViewContentAlignment.MiddleCenter;
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="metric",HeaderText="指标 / 设备",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(140),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["metric"].DefaultCellStyle.WrapMode=DataGridViewTriState.True;
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="label",HeaderText="横条简称",Width=P(104),MaxInputLength=24,SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="precision",HeaderText="精度",Width=P(90),ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="value",HeaderText="显示效果",ReadOnly=true,Width=P(106),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="label",HeaderText="横条简称",Width=P(96),MaxInputLength=24,SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="precision",HeaderText="精度",Width=P(80),ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="value",HeaderText="显示效果",ReadOnly=true,Width=P(96),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["value"].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
-        foreach(string name in new[]{"up","down"})grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=name=="up"?"排序":"",Text=name=="up"?"上移":"下移",UseColumnTextForButtonValue=true,Width=P(42),FlatStyle=FlatStyle.Flat,SortMode=DataGridViewColumnSortMode.NotSortable});
+        foreach(string name in new[]{"up","down"})grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=name=="up"?"排序":"",Text=name=="up"?"上移":"下移",UseColumnTextForButtonValue=true,Width=P(40),FlatStyle=FlatStyle.Flat,SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.CurrentCellDirtyStateChanged+=delegate{if(grid.IsCurrentCellDirty&&(grid.CurrentCell is DataGridViewCheckBoxCell||grid.CurrentCell is DataGridViewComboBoxCell))grid.CommitEdit(DataGridViewDataErrorContexts.Commit);else{formError=null;UpdateStatus();}};
         grid.CellValueChanged+=GridValueChanged;
         grid.CellValidating+=delegate(object sender,DataGridViewCellValidatingEventArgs e){if(e.RowIndex<0||grid.Columns[e.ColumnIndex].Name!="label")return;string label=Convert.ToString(e.FormattedValue);if(label.Length>24||label.Any(char.IsControl)){e.Cancel=true;ShowError("简称最多 24 个字符，不能包含换行或控制字符。");}};
@@ -368,7 +359,7 @@ internal sealed class SettingsForm : Form
         if(column=="enabled")
         {
             bool on=Convert.ToBoolean(e.Value??false);
-            int size=P(14);
+            int size=P(16);
             var box=new Rectangle(bounds.X+(bounds.Width-size)/2,bounds.Y+(bounds.Height-size)/2,size,size);
             Ui.Check(e.Graphics,box,on,colors.Surface,colors.Action,colors.Line,colors.Muted,scale);
             e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;return;
@@ -382,22 +373,27 @@ internal sealed class SettingsForm : Form
         {
             int value=Convert.ToInt32(e.Value);bool duration=Find((string)row.Tag).Unit=="s";
             string text=duration?"时分秒":value<0?"自动":value==0?"整数":value+" 位";
-            TextRenderer.DrawText(e.Graphics,text,bodyFont,new Rectangle(bounds.X+P(6),bounds.Y,bounds.Width-P(28),bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
-            if(!duration)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(22),bounds.Y+(bounds.Height-P(16))/2,P(16));
+            TextRenderer.DrawText(e.Graphics,text,bodyFont,new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(8)-P(24),bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
+            if(!duration)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(24),bounds.Y+(bounds.Height-P(16))/2,P(16));
         }
         else if(column=="metric")
         {
             string[] lines=Convert.ToString(e.Value).Split('\n');
-            var title=new Rectangle(bounds.X+P(8),lines.Length>1?bounds.Y+P(4):bounds.Y,bounds.Width-P(16),lines.Length>1?P(20):bounds.Height);
-            TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,title,colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-            if(lines.Length>1)TextRenderer.DrawText(e.Graphics,lines[1],smallFont,new Rectangle(title.X,bounds.Y+P(24),title.Width,P(15)),colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            int left=bounds.X+P(8),width=bounds.Width-P(16);
+            if(lines.Length>1)
+            {
+                var title=new Rectangle(left,bounds.Y,width,P(24));
+                TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,title,colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics,lines[1],smallFont,new Rectangle(left,bounds.Y+P(24),width,P(16)),colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            }
+            else TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,new Rectangle(left,bounds.Y,width,bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         }
         else
         {
             e.PaintContent(e.ClipBounds);
             // The edit affordance follows the current row instead of underlining every label cell.
             if(grid.CurrentRow!=null&&grid.CurrentRow.Index==e.RowIndex)
-                using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,bounds.Left+P(6),bounds.Bottom-P(7),bounds.Right-P(8),bounds.Bottom-P(7));
+                using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,bounds.Left+P(8),bounds.Bottom-P(8),bounds.Right-P(8),bounds.Bottom-P(8));
         }
         e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;
     }
@@ -517,7 +513,7 @@ internal sealed class SettingsForm : Form
     private void OpenAddMetrics()
     {
         if(!FinishEdit())return;
-        using(var dialog=new AddMetricsDialog(this,colors,scale,bodyFont,smallFont,pageTitleFont,catalogue.Values.ToArray(),draft,selectedIds,Everyday))
+        using(var dialog=new AddMetricsDialog(this,colors,scale,bodyFont,smallFont,titleFont,catalogue.Values.ToArray(),draft,selectedIds,Everyday))
         {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             var ids=new List<string>(dialog.ChosenIds);
@@ -639,7 +635,13 @@ internal sealed class SettingsForm : Form
         previewCaption.Text=preview.RenderScale>0
             ?"按实际宽度缩放 "+(int)Math.Round(preview.RenderScale*100)+"%；显示当前读数。"
             :"选择指标后显示横条预览。";
-        previewCaption.Top=preview.Bottom+P(8);
+        previewCaption.Top=PreviewCaptionTop();
+    }
+    private int PreviewCaptionTop()
+    {
+        int step=P(8);
+        int rounded=((preview.Height+step-1)/step)*step;
+        return preview.Top+rounded+P(8);
     }
     private Screen SelectedScreen()
     {
@@ -724,7 +726,7 @@ internal sealed class SettingsForm : Form
     protected override void WndProc(ref Message message)
     {if(message.Msg==0x1A&&colors!=null&&themeChoice.SelectedIndex==2)ApplyPalette();base.WndProc(ref message);}
     protected override void Dispose(bool disposing)
-    {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();navFont.Dispose();titleFont.Dispose();pageTitleFont.Dispose();}}
+    {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();navFont.Dispose();titleFont.Dispose();}}
     private sealed class Choice
     {public readonly string Key,Caption;public Choice(string key,string caption){Key=key;Caption=caption;}public override string ToString(){return Caption;}}
 }
@@ -764,11 +766,11 @@ internal sealed class NavItem : Control
     {
         if(Colors==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(BackColor);
-        var bounds=new RectangleF(2,2,Width-4,Height-4);
+        var bounds=new RectangleF(0,0,Width,Height);
         if(selected)Ui.Fill(g,Colors.Hover,bounds,8*ScaleFactor);
         else if(hover.Value>0)Ui.Fill(g,Ui.Blend(BackColor,Colors.Hover,hover.Value*0.6f),bounds,8*ScaleFactor);
-        Ui.Icon(g,Glyph??"chart",selected?Colors.Accent:Colors.Muted,12*ScaleFactor,(Height-18*ScaleFactor)/2f,18*ScaleFactor);
-        var textRect=new Rectangle((int)Math.Round(42*ScaleFactor),0,Width-(int)Math.Round(52*ScaleFactor),Height);
+        Ui.Icon(g,Glyph??"chart",selected?Colors.Accent:Colors.Muted,16*ScaleFactor,(Height-18*ScaleFactor)/2f,18*ScaleFactor);
+        var textRect=new Rectangle((int)Math.Round(48*ScaleFactor),0,Width-(int)Math.Round(56*ScaleFactor),Height);
         TextRenderer.DrawText(g,Text,Font,textRect,selected?Colors.Ink:Colors.Muted,
             TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
         if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
@@ -817,13 +819,13 @@ internal sealed class AddMetricsDialog : Form
         Location=new Point(left,top);
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
 
-        var heading=LabelAt(this,"添加指标",24,24,400,28,title);
+        var heading=LabelAt(this,"添加指标",24,24,592,32,title);
         heading.Name="addMetricTitle";heading.BackColor=colors.Background;heading.ForeColor=colors.Ink;
         heading.MouseDown+=DragDialog;
-        var description=LabelAt(this,"搜索并勾选要加入横条的指标；添加只改草稿，不会直接保存。",24,58,560,20,smallFont);
+        var description=LabelAt(this,"搜索并勾选要加入横条的指标；添加只改草稿，不会直接保存。",24,56,592,16,smallFont);
         description.Name="addMetricDescription";description.BackColor=colors.Background;description.ForeColor=colors.Muted;
 
-        searchFrame.SetBounds(P(24),P(92),P(592),P(38));searchFrame.BackColor=colors.Surface;Controls.Add(searchFrame);
+        searchFrame.SetBounds(P(24),P(88),P(592),P(40));searchFrame.BackColor=colors.Surface;Controls.Add(searchFrame);
         searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             var r=new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1);
@@ -831,38 +833,38 @@ internal sealed class AddMetricsDialog : Form
             if(search.Focused)
             {
                 using(var glow=new Pen(Color.FromArgb(36,colors.Accent),P(4)))using(var path=Ui.Round(r,P(8)))g.DrawPath(glow,path);
-                using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(7)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
+                using(var path=Ui.Round(new RectangleF(1,1,r.Width-2,r.Height-2),P(8)))using(var pen=new Pen(colors.Accent,1.5f))g.DrawPath(pen,path);
             }
             else using(var path=Ui.Round(r,P(8)))using(var pen=new Pen(colors.Line,1f))g.DrawPath(pen,path);
             using(var pen=new Pen(colors.Muted,1.4f))
             {
                 pen.StartCap=pen.EndCap=LineCap.Round;
-                g.DrawEllipse(pen,P(15),P(12),P(11),P(11));g.DrawLine(pen,P(24),P(21),P(28),P(25));
+                g.DrawEllipse(pen,P(16),P(12),P(16),P(16));g.DrawLine(pen,P(28),P(24),P(32),P(28));
             }
             searchFrame.BackColor=colors.Surface;
         };
         search.Name="addMetricSearch";search.AccessibleName="搜索要添加的指标";search.BorderStyle=BorderStyle.None;
         search.Font=bodyFont;search.BackColor=colors.Surface;search.ForeColor=colors.Ink;search.SetBounds(P(40),P(8),P(536),P(24));searchFrame.Controls.Add(search);
-        searchHint=LabelAt(searchFrame,"搜索指标、设备或分类",40,9,530,22,bodyFont);
+        searchHint=LabelAt(searchFrame,"搜索指标、设备或分类",40,8,536,24,bodyFont);
         searchHint.Cursor=Cursors.IBeam;searchHint.BackColor=colors.Surface;searchHint.ForeColor=colors.Muted;
         searchHint.Click+=delegate{search.Focus();};searchFrame.Click+=delegate{search.Focus();};
         search.GotFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
         search.LostFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
         search.TextChanged+=delegate{searchHint.Visible=search.Text.Length==0;if(!updating)Rebuild();};
 
-        listHost.SetBounds(P(24),P(144),P(592),P(364));listHost.BackColor=colors.Surface;Controls.Add(listHost);
+        listHost.SetBounds(P(24),P(144),P(592),P(392));listHost.BackColor=colors.Surface;Controls.Add(listHost);
         listHost.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Ui.Blend(colors.Line,colors.Surface,0.25f),1f))e.Graphics.DrawLine(pen,0,0,listHost.Width,0);};
         ConfigureGrid();listHost.Controls.Add(grid);
         empty=new Label();empty.Name="addMetricEmpty";empty.Font=bodyFont;empty.TextAlign=ContentAlignment.MiddleCenter;empty.Dock=DockStyle.Fill;
         empty.BackColor=colors.Surface;empty.ForeColor=colors.Muted;empty.Visible=false;listHost.Controls.Add(empty);
 
-        footer.SetBounds(0,P(520),P(640),P(80));footer.BackColor=colors.Surface;Controls.Add(footer);
+        footer.SetBounds(0,P(536),P(640),P(64));footer.BackColor=colors.Surface;Controls.Add(footer);
         footer.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.35f),1f))e.Graphics.DrawLine(pen,0,0,footer.Width,0);};
-        ButtonAt(footer,preset,"addEverydayQuick","添加常用 7 项",24,24,140);preset.AccessibleDescription="追加 CPU、CPU 温度、GPU、GPU 温度、内存、下载和上传。";
+        ButtonAt(footer,preset,"addEverydayQuick","添加常用 7 项",24,16,160);preset.AccessibleDescription="追加 CPU、CPU 温度、GPU、GPU 温度、内存、下载和上传。";
         preset.Click+=delegate{if(!AnyPresetMissing())return;PresetRequested=true;DialogResult=DialogResult.OK;Close();};
-        countLabel=LabelAt(footer,"已选 0 项",176,30,160,20,smallFont);countLabel.Name="addMetricCount";countLabel.ForeColor=colors.Muted;
-        ButtonAt(footer,cancel,"addCancel","取消",424,24,86);cancel.Quiet=true;cancel.Click+=delegate{DialogResult=DialogResult.Cancel;Close();};
-        ButtonAt(footer,add,"addSelected","添加所选",520,24,96);add.Primary=true;add.Click+=delegate{if(chosen.Count==0)return;DialogResult=DialogResult.OK;Close();};
+        countLabel=LabelAt(footer,"已选 0 项",200,24,216,16,smallFont);countLabel.Name="addMetricCount";countLabel.ForeColor=colors.Muted;
+        ButtonAt(footer,cancel,"addCancel","取消",432,16,80);cancel.Quiet=true;cancel.Click+=delegate{DialogResult=DialogResult.Cancel;Close();};
+        ButtonAt(footer,add,"addSelected","添加所选",520,16,96);add.Primary=true;add.Click+=delegate{if(chosen.Count==0)return;DialogResult=DialogResult.OK;Close();};
         add.Enabled=false;preset.Enabled=AnyPresetMissing();
         CancelButton=cancel;
         ApplyTheme();
@@ -871,7 +873,7 @@ internal sealed class AddMetricsDialog : Form
 
     private int P(float value){return (int)Math.Round(value*scale);}
     private Label LabelAt(Control parent,string text,int x,int y,int w,int h,Font font)
-    {var label=new Label();label.Text=text;label.Font=font;label.AutoEllipsis=true;label.SetBounds(P(x),P(y),P(w),P(h));parent.Controls.Add(label);return label;}
+    {var label=new Label();label.Text=text;label.Font=font;label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.SetBounds(P(x),P(y),P(w),P(h));parent.Controls.Add(label);return label;}
     private void ButtonAt(Control parent,ActionButton button,string name,string text,int x,int y,int width)
     {button.Name=name;button.Text=text;button.AccessibleName=text;button.Font=bodyFont;button.ScaleFactor=scale;button.SetBounds(P(x),P(y),P(width),P(32));parent.Controls.Add(button);}
     private void DragDialog(object sender,MouseEventArgs e)
@@ -885,12 +887,13 @@ internal sealed class AddMetricsDialog : Form
         grid.EditMode=DataGridViewEditMode.EditProgrammatically;grid.BorderStyle=BorderStyle.None;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;grid.EnableHeadersVisualStyles=false;grid.ScrollBars=ScrollBars.Vertical;
         grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=P(32);grid.RowTemplate.Height=P(40);
-        grid.DefaultCellStyle.Padding=new Padding(P(6),P(3),P(6),P(3));
+        grid.DefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        grid.ColumnHeadersDefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="pick",HeaderText="",Width=P(40),ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="name",HeaderText="指标",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(150),SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="device",HeaderText="设备",ReadOnly=true,Width=P(140),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="name",HeaderText="指标",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(144),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="device",HeaderText="设备",ReadOnly=true,Width=P(144),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="group",HeaderText="分类",ReadOnly=true,Width=P(80),SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="unit",HeaderText="单位",ReadOnly=true,Width=P(66),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="unit",HeaderText="单位",ReadOnly=true,Width=P(64),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.CellPainting+=PaintCell;
         grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex<0||grid.Columns[e.ColumnIndex].Name!="pick")return;var cell=grid.Rows[e.RowIndex].Cells["pick"];cell.Value=!(Convert.ToBoolean(cell.Value??false));};
         grid.CellValueChanged+=delegate(object sender,DataGridViewCellEventArgs e){
@@ -912,7 +915,7 @@ internal sealed class AddMetricsDialog : Form
         catalogueLookup.TryGetValue((string)row.Tag,out item);
         if(column=="pick")
         {
-            bool on=Convert.ToBoolean(e.Value??false);int size=P(14);
+            bool on=Convert.ToBoolean(e.Value??false);int size=P(16);
             var box=new Rectangle(bounds.X+(bounds.Width-size)/2,bounds.Y+(bounds.Height-size)/2,size,size);
             Ui.Check(e.Graphics,box,on,colors.Surface,colors.Action,colors.Line,colors.Muted,scale);
         }

@@ -453,10 +453,10 @@ internal sealed class ThemedComboBox : ActionButton
     }
     protected override void DrawContent(Graphics g,Color color)
     {
-        int pad=(int)(10*ScaleFactor),arrow=(int)(26*ScaleFactor);
+        int pad=(int)(8*ScaleFactor),arrow=(int)(24*ScaleFactor);
         TextRenderer.DrawText(g,Text,Font,new Rectangle(pad,0,Width-pad-arrow,Height),color,
             TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-        Ui.Icon(g,"down",Colors.Muted,Width-(int)(20*ScaleFactor),(Height-(int)(15*ScaleFactor))/2,15*ScaleFactor);
+        Ui.Icon(g,"down",Colors.Muted,Width-(int)(24*ScaleFactor),(Height-(int)(16*ScaleFactor))/2,16*ScaleFactor);
     }
     protected override AccessibleObject CreateAccessibilityInstance(){return new SelectionAccessibleObject(this);}
     protected override void Dispose(bool disposing){if(disposing&&popup!=null&&!popup.IsDisposed)popup.Close();base.Dispose(disposing);}
@@ -472,7 +472,7 @@ internal sealed class ThemedComboBox : ActionButton
     }
 }
 
-// A Claude-style dropdown: rounded surface, hairline ring, soft shadow, 30 DIP rows and a trailing check.
+// A Claude-style dropdown: rounded surface, hairline ring, soft shadow, 32 DIP rows and a trailing check.
 internal sealed class ChoicePopup : Form
 {
     private readonly string[] labels;
@@ -501,12 +501,12 @@ internal sealed class ChoicePopup : Form
     public void ShowAt(Rectangle anchor,Form owner,Palette colors,float scale,Font font)
     {
         Colors=colors;ScaleFactor=scale;Font=font;BackColor=colors.Surface;
-        padding=(int)Math.Round(6*scale);rowHeight=(int)Math.Round(30*scale);radius=(int)Math.Round(6*scale);
-        int width=Math.Max(anchor.Width,(int)Math.Round(180*scale));
-        int height=Math.Min(padding*2+labels.Length*rowHeight,(int)Math.Round(340*scale));
+        padding=(int)Math.Round(8*scale);rowHeight=(int)Math.Round(32*scale);radius=(int)Math.Round(8*scale);
+        int width=Math.Max(anchor.Width,(int)Math.Round(176*scale));
+        int height=Math.Min(padding*2+labels.Length*rowHeight,(int)Math.Round(320*scale));
         var area=owner==null?Screen.FromPoint(new Point(anchor.Left,anchor.Top)).WorkingArea:Screen.FromControl(owner).WorkingArea;
-        int top=anchor.Bottom+(int)Math.Round(4*scale);
-        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(4*scale);
+        int top=anchor.Bottom+(int)Math.Round(8*scale);
+        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(8*scale);
         int left=Math.Min(Math.Max(anchor.Left,area.Left),area.Right-width);
         top=Math.Min(Math.Max(top,area.Top),area.Bottom-height);
         Bounds=new Rectangle(left,top,width,height);
@@ -543,18 +543,18 @@ internal sealed class ChoicePopup : Form
     {
         if(Colors==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Colors.Surface);
-        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),10*ScaleFactor))
+        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),8*ScaleFactor))
         using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
         int visible=VisibleRows();
         for(int i=scroll;i<labels.Length&&i<scroll+visible;i++)
         {
             int row=i-scroll;
             var bounds=new Rectangle(padding,padding+row*rowHeight,Width-padding*2,rowHeight);
-            if(i==hover)Ui.Fill(g,Colors.Hover,new RectangleF(bounds.X+2,bounds.Y+2,bounds.Width-4,bounds.Height-4),radius);
-            var textRect=new Rectangle(bounds.X+(int)Math.Round(10*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(34*ScaleFactor),bounds.Height);
+            if(i==hover)Ui.Fill(g,Colors.Hover,bounds,radius);
+            var textRect=new Rectangle(bounds.X+(int)Math.Round(16*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(48*ScaleFactor),bounds.Height);
             TextRenderer.DrawText(g,labels[i],Font,textRect,Colors.Ink,
                 TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-            if(i==selected)Ui.Icon(g,"check",Colors.Accent,Width-padding-(int)Math.Round(26*ScaleFactor),
+            if(i==selected)Ui.Icon(g,"check",Colors.Accent,Width-padding-(int)Math.Round(24*ScaleFactor),
                 bounds.Y+(bounds.Height-(int)Math.Round(16*ScaleFactor))/2,16*ScaleFactor);
         }
         if(labels.Length>visible)
@@ -601,7 +601,7 @@ internal sealed class ChoicePopup : Form
 }
 
 // The same dropdown language as ChoicePopup, for command menus: rounded surface, hairline ring,
-// 30 DIP rows and a hover capsule, with no selection check.
+// 32 DIP rows and a hover capsule, with no selection check.
 internal sealed class PopupMenu : Form
 {
     internal sealed class Item
@@ -638,14 +638,14 @@ internal sealed class PopupMenu : Form
     public void ShowAt(Rectangle anchor,Form owner,Palette colors,float scale,Font font)
     {
         Colors=colors;ScaleFactor=scale;Font=font;BackColor=colors.Surface;
-        padding=(int)Math.Round(6*scale);rowHeight=(int)Math.Round(30*scale);
-        separatorHeight=(int)Math.Round(9*scale);radius=(int)Math.Round(6*scale);
-        int width=Math.Max(anchor.Width,(int)Math.Round(180*scale)),height=padding*2;
+        padding=(int)Math.Round(8*scale);rowHeight=(int)Math.Round(32*scale);
+        separatorHeight=(int)Math.Round(8*scale);radius=(int)Math.Round(8*scale);
+        int width=Math.Max(anchor.Width,(int)Math.Round(176*scale)),height=padding*2;
         foreach(var item in items)height+=item.Separator?separatorHeight:rowHeight;
         if(items.Count==0)height+=rowHeight;
         var area=owner==null?Screen.FromPoint(new Point(anchor.Left,anchor.Top)).WorkingArea:Screen.FromControl(owner).WorkingArea;
-        int top=anchor.Bottom+(int)Math.Round(4*scale);
-        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(4*scale);
+        int top=anchor.Bottom+(int)Math.Round(8*scale);
+        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(8*scale);
         int left=Math.Min(Math.Max(anchor.Left,area.Left),area.Right-width);
         top=Math.Min(Math.Max(top,area.Top),area.Bottom-height);
         Bounds=new Rectangle(left,top,width,height);
@@ -694,7 +694,7 @@ internal sealed class PopupMenu : Form
     {
         if(Colors==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Colors.Surface);
-        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),10*ScaleFactor))
+        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),8*ScaleFactor))
         using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
         LayoutRows();
         for(int i=0;i<items.Count;i++)
@@ -706,8 +706,8 @@ internal sealed class PopupMenu : Form
                     g.DrawLine(pen,padding+(int)Math.Round(8*ScaleFactor),bounds.Y+bounds.Height/2f,Width-padding-(int)Math.Round(8*ScaleFactor),bounds.Y+bounds.Height/2f);
                 continue;
             }
-            if(i==hover)Ui.Fill(g,Colors.Hover,new RectangleF(bounds.X+2,bounds.Y+2,bounds.Width-4,bounds.Height-4),radius);
-            var textRect=new Rectangle(bounds.X+(int)Math.Round(10*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(20*ScaleFactor),bounds.Height);
+            if(i==hover)Ui.Fill(g,Colors.Hover,bounds,radius);
+            var textRect=new Rectangle(bounds.X+(int)Math.Round(16*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(32*ScaleFactor),bounds.Height);
             TextRenderer.DrawText(g,item.Text,Font,textRect,Colors.Ink,
                 TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
         }
