@@ -41,6 +41,7 @@ internal sealed class SettingsForm : Form
     private readonly ActionButton addEveryday=new ActionButton(),addResults=new ActionButton(),removeResults=new ActionButton(),clearFilters=new ActionButton();
     private readonly ActionButton detailToggle=new ActionButton(),resetStyle=new ActionButton(),discover=new ActionButton();
     private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton(),addMetric=new ActionButton();
+    private readonly GlyphButton dismiss=new GlyphButton();
     private readonly NavItem[] navItems;
     private readonly ToolTip tips=new ToolTip{AutoPopDelay=20000};
     private readonly StripPreview preview=new StripPreview();
@@ -88,6 +89,8 @@ internal sealed class SettingsForm : Form
         sidebar.MouseDown+=DragWindow;
 
         content.Name="settingsContent";content.TabIndex=1;Controls.Add(content);
+        dismiss.Name="dismiss";dismiss.Glyph="close";dismiss.AccessibleName="关闭设置，丢弃未应用的更改";dismiss.ScaleFactor=scale;
+        dismiss.Click+=delegate{Close();};Controls.Add(dismiss);
         pageHost.Name="settingsPages";pageHost.TabIndex=0;content.Controls.Add(pageHost);
         actionBar.Name="settingsActions";actionBar.TabIndex=1;content.Controls.Add(actionBar);
         actionBar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.35f),1f))e.Graphics.DrawLine(pen,0,0,actionBar.Width,0);};
@@ -256,13 +259,14 @@ internal sealed class SettingsForm : Form
         int statusLeft=m+P(64)+P(16);
         status.SetBounds(statusLeft,P(24),Math.Max(P(64),cancel.Left-statusLeft-P(16)),P(16));
 
-        int titleWidth=Math.Max(P(128),pageW-P(160));
+        int titleWidth=Math.Max(P(128),pageW-P(208));
         for(int i=0;i<3;i++)
         {
             pageTitles[i].SetBounds(m,P(24),titleWidth,P(32));
             pageDescs[i].SetBounds(m,P(56),inner,P(16));
         }
-        addMetric.SetBounds(pageW-m-P(96),P(24),P(96),P(32));
+        addMetric.SetBounds(pageW-m-P(96)-P(36),P(24),P(96),P(32));
+        dismiss.SetBounds(ClientSize.Width-P(48),P(16),P(24),P(24));dismiss.BringToFront();
 
         int summaryH=P(56),detailH=P(128);
         int summaryTop=pageH-summaryH;

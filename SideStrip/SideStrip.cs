@@ -79,7 +79,7 @@ internal sealed class MonitorBar : Form
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
     private Icon trayIcon;
     private Color trayColor;
-    private Font labelFont,valueFont,unitFont;
+    private Font labelFont,valueFont,unitFont,menuFont;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,MetricInfo> current=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,string> valueReservations=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -114,7 +114,18 @@ internal sealed class MonitorBar : Form
         trayMenu.Items.Add("指标与外观…",null,delegate{OpenSettings();});
         visibilityItem.Click+=delegate{ToggleVisibility();};trayMenu.Items.Add(visibilityItem);
         trayMenu.Items.Add(new ToolStripSeparator());trayMenu.Items.Add("退出 SideStrip",null,delegate{Close();});
-        tray.ContextMenuStrip=trayMenu;tray.DoubleClick+=delegate{OpenSettings();};
+        tray.ContextMenuStrip=null;
+        tray.MouseUp+=delegate(object sender,MouseEventArgs e){
+            if(e.Button!=MouseButtons.Right)return;
+            var menu=new PopupMenu(new[]{
+                new PopupMenu.Item("指标与外观…",(Action)OpenSettings,false),
+                new PopupMenu.Item(barHidden?"显示监控栏":"隐藏监控栏",(Action)ToggleVisibility,false),
+                PopupMenu.Item.Line(),
+                new PopupMenu.Item("退出 SideStrip",(Action)Close,false)
+            });
+            menu.ShowAt(new Rectangle(Cursor.Position.X,Cursor.Position.Y,0,0),this,colors,scale,menuFont);
+        };
+        tray.DoubleClick+=delegate{OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
         SetFonts(1);UpdateColors();
     }
@@ -134,6 +145,8 @@ internal sealed class MonitorBar : Form
         labelFont=new Font("Microsoft YaHei UI",11*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         valueFont=new Font("Segoe UI",13.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         unitFont=new Font("Segoe UI",10.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
+        if(menuFont!=null)menuFont.Dispose();
+        menuFont=new Font("Microsoft YaHei UI",13*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         scale=nextScale;
     }
     private MetricInfo FindMetric(string id){MetricInfo item;return catalogue.TryGetValue(id,out item)?item:MetricCatalog.Unknown(id);}
@@ -436,7 +449,7 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
-            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();
+            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();
         }
         base.Dispose(disposing);
     }
