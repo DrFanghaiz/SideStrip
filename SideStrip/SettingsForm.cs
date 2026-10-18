@@ -216,7 +216,7 @@ internal sealed class SettingsForm : Form
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="metric",HeaderText="指标 / 设备",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(140),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["metric"].DefaultCellStyle.WrapMode=DataGridViewTriState.True;
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="label",HeaderText="横条简称",Width=P(104),MaxInputLength=24,SortMode=DataGridViewColumnSortMode.NotSortable});
-        grid.Columns.Add(new DataGridViewComboBoxColumn{Name="precision",HeaderText="精度",Width=P(90),DataSource=new[]{new PrecisionChoice(-1,"自动"),new PrecisionChoice(0,"整数"),new PrecisionChoice(1,"1 位小数"),new PrecisionChoice(2,"2 位小数")},DisplayMember="Caption",ValueMember="Key",ValueType=typeof(int),FlatStyle=FlatStyle.Flat,DisplayStyle=DataGridViewComboBoxDisplayStyle.DropDownButton});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="precision",HeaderText="精度",Width=P(90),ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="value",HeaderText="显示效果",ReadOnly=true,Width=P(106),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["value"].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
         foreach(string name in new[]{"up","down"})grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=name=="up"?"顺序":"",Text=name=="up"?"上移":"下移",UseColumnTextForButtonValue=true,Width=P(42),FlatStyle=FlatStyle.Flat,SortMode=DataGridViewColumnSortMode.NotSortable});
@@ -224,6 +224,7 @@ internal sealed class SettingsForm : Form
         grid.CellValueChanged+=GridValueChanged;
         grid.CellValidating+=delegate(object sender,DataGridViewCellValidatingEventArgs e){if(e.RowIndex<0||grid.Columns[e.ColumnIndex].Name!="label")return;string label=Convert.ToString(e.FormattedValue);if(label.Length>24||label.Any(char.IsControl)){e.Cancel=true;ShowError("简称最多 24 个字符，不能包含换行或控制字符。");}};
         grid.CellContentClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex<0)return;string name=grid.Columns[e.ColumnIndex].Name;if(name=="up"||name=="down")MoveMetric((string)grid.Rows[e.RowIndex].Tag,name=="up"?-1:1);};
+        grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex>=0&&grid.Columns[e.ColumnIndex].Name=="precision")OpenPrecision(e.RowIndex);};
         grid.SelectionChanged+=delegate{if(!updating)UpdateDetail();};
         grid.CellPainting+=PaintCell;
         grid.CellMouseEnter+=delegate(object sender,DataGridViewCellEventArgs e){SetHoverRow(e.RowIndex);};
@@ -273,9 +274,10 @@ internal sealed class SettingsForm : Form
         }
         else if(column=="precision")
         {
-            int value=Convert.ToInt32(e.Value);string text=row.Cells[column].ReadOnly?"时分秒":value<0?"自动":value==0?"整数":value+" 位";
+            int value=Convert.ToInt32(e.Value);bool duration=Find((string)row.Tag).Unit=="s";
+            string text=duration?"时分秒":value<0?"自动":value==0?"整数":value+" 位";
             TextRenderer.DrawText(e.Graphics,text,bodyFont,new Rectangle(bounds.X+P(6),bounds.Y,bounds.Width-P(28),bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
-            if(!row.Cells[column].ReadOnly)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(22),bounds.Y+(bounds.Height-P(16))/2,P(16));
+            if(!duration)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(22),bounds.Y+(bounds.Height-P(16))/2,P(16));
         }
         else if(column=="metric")
         {
@@ -354,7 +356,7 @@ internal sealed class SettingsForm : Form
         {
             row.Cells["enabled"].Value=selectedIds.Contains(id);row.Cells["label"].Value=style.Label.Length==0?item.ShortName:style.Label;
             row.Cells["label"].ToolTipText="直接修改；清空恢复默认："+item.ShortName;
-            row.Cells["precision"].Value=style.Decimals;row.Cells["precision"].ReadOnly=item.Unit=="s";
+            row.Cells["precision"].Value=style.Decimals;
             row.Cells["precision"].ToolTipText=item.Unit=="s"?"时长固定使用时分秒格式":"只影响显示精度，保留真实单位";
         }
         int order=selectedIds.IndexOf(id);
@@ -390,6 +392,15 @@ internal sealed class SettingsForm : Form
         selectedIds.RemoveAt(index);selectedIds.Insert(next,id);RebuildGrid();
         var row=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>(string)r.Tag==id);if(row!=null)grid.CurrentCell=row.Cells["metric"];
         Changed();
+    }
+    private void OpenPrecision(int rowIndex)
+    {
+        string id=(string)grid.Rows[rowIndex].Tag;if(id==null||Find(id).Unit=="s")return;
+        int current=Convert.ToInt32(grid.Rows[rowIndex].Cells["precision"].Value);
+        var menu=new ChoicePopup(new[]{"自动","整数","1 位小数","2 位小数"},current<0?0:current+1);
+        menu.Chosen+=delegate(int choice){grid.Rows[rowIndex].Cells["precision"].Value=choice-1;grid.Focus();};
+        var rect=grid.GetCellDisplayRectangle(grid.Columns["precision"].Index,rowIndex,false);
+        menu.ShowAt(grid.RectangleToScreen(rect),FindForm(),colors,scale,bodyFont);
     }
     private void ShowSelected(){scope.SelectedIndex=0;search.Text="";groupFilter.SelectedIndex=deviceFilter.SelectedIndex=0;RebuildGrid();}
     private void UpdateDetail()
@@ -563,6 +574,4 @@ internal sealed class SettingsForm : Form
     {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();titleFont.Dispose();}}
     private sealed class Choice
     {public readonly string Key,Caption;public Choice(string key,string caption){Key=key;Caption=caption;}public override string ToString(){return Caption;}}
-    private sealed class PrecisionChoice
-    {public int Key{get;private set;}public string Caption{get;private set;}public PrecisionChoice(int key,string caption){Key=key;Caption=caption;}}
 }

@@ -469,16 +469,17 @@ internal sealed class ChoicePopup : Form
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
     }
     public void ShowAt(Control anchor,Form owner,Palette colors,float scale,Font font)
+    {ShowAt(anchor.RectangleToScreen(anchor.ClientRectangle),owner,colors,scale,font);}
+    public void ShowAt(Rectangle anchor,Form owner,Palette colors,float scale,Font font)
     {
         Colors=colors;ScaleFactor=scale;Font=font;BackColor=colors.Surface;
         padding=(int)Math.Round(6*scale);rowHeight=(int)Math.Round(30*scale);radius=(int)Math.Round(6*scale);
         int width=Math.Max(anchor.Width,(int)Math.Round(180*scale));
         int height=Math.Min(padding*2+labels.Length*rowHeight,(int)Math.Round(340*scale));
-        var area=Screen.FromControl(anchor).WorkingArea;
-        var origin=anchor.PointToScreen(Point.Empty);
-        int top=origin.Y+anchor.Height+(int)Math.Round(4*scale);
-        if(top+height>area.Bottom)top=origin.Y-height-(int)Math.Round(4*scale);
-        int left=Math.Min(Math.Max(origin.X,area.Left),area.Right-width);
+        var area=owner==null?Screen.FromPoint(new Point(anchor.Left,anchor.Top)).WorkingArea:Screen.FromControl(owner).WorkingArea;
+        int top=anchor.Bottom+(int)Math.Round(4*scale);
+        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(4*scale);
+        int left=Math.Min(Math.Max(anchor.Left,area.Left),area.Right-width);
         top=Math.Min(Math.Max(top,area.Top),area.Bottom-height);
         Bounds=new Rectangle(left,top,width,height);
         if(owner!=null)Show(owner);else Show();
