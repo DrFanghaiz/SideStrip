@@ -140,6 +140,27 @@ internal static class Ui
         using(var path=Round(rect,8*scale))
         using(var pen=new Pen(color,1.5f*scale)) g.DrawPath(pen,path);
     }
+    // The checked square is shared by the metric table and the add-metric dialog.
+    public static void Check(Graphics g, Rectangle box, bool on, Color surface, Color action, Color line, Color muted, float scale)
+    {
+        int radius=(int)Math.Round(3*scale),size=Math.Min(box.Width,box.Height);
+        var target=new Rectangle(box.X+(box.Width-size)/2,box.Y+(box.Height-size)/2,size,size);
+        if(on)
+        {
+            Fill(g,action,target,radius);
+            using(var pen=new Pen(Color.White,1.35f*scale))
+            {
+                pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+                float x=target.X,y=target.Y,s=target.Width/14f;
+                g.DrawLines(pen,new[]{new PointF(x+3.5f*s,y+7.6f*s),new PointF(x+6.3f*s,y+10.4f*s),new PointF(x+11.3f*s,y+4.3f*s)});
+            }
+        }
+        else
+        {
+            Fill(g,surface,target,radius);
+            using(var path=Round(target,radius))using(var pen=new Pen(Blend(line,muted,0.35f),1f*scale))g.DrawPath(pen,path);
+        }
+    }
     public static void Text(Graphics g,string text,Font font,Color color,RectangleF rect)
     {
         using(var brush=new SolidBrush(color)) using(var format=new StringFormat(StringFormat.GenericTypographic))
@@ -147,6 +168,13 @@ internal static class Ui
             format.FormatFlags|=StringFormatFlags.NoWrap; format.Trimming=StringTrimming.EllipsisCharacter;
             g.DrawString(text,font,brush,rect,format);
         }
+    }
+    // DataGridView scrollbars are child windows, so the grid handle alone is not enough.
+    public static void ThemeScrollbars(Control control,bool dark)
+    {
+        if(control==null)return;
+        Native.SetWindowTheme(control.Handle,dark?"DarkMode_Explorer":null,null);
+        foreach(Control child in control.Controls)Native.SetWindowTheme(child.Handle,dark?"DarkMode_Explorer":null,null);
     }
     public static void Pulse(Graphics g,Color color,float x,float y,float scale)
     {
@@ -254,10 +282,10 @@ internal class ActionButton : Button
 
 internal sealed class GlyphButton : ActionButton
 {
-    public bool SettingsGlyph,RoundBackground;
+    public bool SettingsGlyph;
     public string Glyph;
     public GlyphButton() {Quiet=true;}
-    protected override Color Face {get{return RoundBackground?Colors.Hover:BackColor;}}
+    protected override Color Face {get{return BackColor;}}
     protected override void DrawContent(Graphics g,Color color)
     {
         float s=Width/32f;
@@ -566,6 +594,141 @@ internal sealed class ChoicePopup : Form
         if(keyData==Keys.Up){MoveHover(hover-1);return true;}
         if(keyData==Keys.Home){MoveHover(0);return true;}
         if(keyData==Keys.End){MoveHover(labels.Length-1);return true;}
+        if(keyData==Keys.Enter){Choose(hover);return true;}
+        if(keyData==Keys.Escape){Close();return true;}
+        return base.ProcessDialogKey(keyData);
+    }
+}
+
+// The same dropdown language as ChoicePopup, for command menus: rounded surface, hairline ring,
+// 30 DIP rows and a hover capsule, with no selection check.
+internal sealed class PopupMenu : Form
+{
+    internal sealed class Item
+    {
+        public readonly string Text;
+        public readonly Action Action;
+        public readonly bool Separator;
+        public Item(string text,Action action,bool separator)
+        {Text=text??"";Action=action;Separator=separator;}
+        public static Item Line(){return new Item("",null,true);}
+    }
+    private readonly List<Item> items;
+    private readonly List<Rectangle> rowBounds=new List<Rectangle>();
+    private int hover=-1,rowHeight,padding,separatorHeight,radius;
+    private bool choosing;
+    public Palette Colors;
+    public float ScaleFactor=1;
+
+    public PopupMenu(IEnumerable<Item> entries)
+    {
+        items=new List<Item>(entries);
+        FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
+        ShowInTaskbar=false;AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;KeyPreview=true;TopMost=true;
+    }
+    protected override CreateParams CreateParams
+    {get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;cp.ExStyle|=0x80;return cp;}}
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
+    }
+    public void ShowAt(Control anchor,Form owner,Palette colors,float scale,Font font)
+    {ShowAt(anchor.RectangleToScreen(anchor.ClientRectangle),owner,colors,scale,font);}
+    public void ShowAt(Rectangle anchor,Form owner,Palette colors,float scale,Font font)
+    {
+        Colors=colors;ScaleFactor=scale;Font=font;BackColor=colors.Surface;
+        padding=(int)Math.Round(6*scale);rowHeight=(int)Math.Round(30*scale);
+        separatorHeight=(int)Math.Round(9*scale);radius=(int)Math.Round(6*scale);
+        int width=Math.Max(anchor.Width,(int)Math.Round(180*scale)),height=padding*2;
+        foreach(var item in items)height+=item.Separator?separatorHeight:rowHeight;
+        if(items.Count==0)height+=rowHeight;
+        var area=owner==null?Screen.FromPoint(new Point(anchor.Left,anchor.Top)).WorkingArea:Screen.FromControl(owner).WorkingArea;
+        int top=anchor.Bottom+(int)Math.Round(4*scale);
+        if(top+height>area.Bottom)top=anchor.Top-height-(int)Math.Round(4*scale);
+        int left=Math.Min(Math.Max(anchor.Left,area.Left),area.Right-width);
+        top=Math.Min(Math.Max(top,area.Top),area.Bottom-height);
+        Bounds=new Rectangle(left,top,width,height);
+        if(owner!=null)Show(owner);else Show();
+        Activate();
+    }
+    private void LayoutRows()
+    {
+        rowBounds.Clear();
+        int y=padding;
+        foreach(var item in items)
+        {
+            int height=item.Separator?separatorHeight:rowHeight;
+            rowBounds.Add(new Rectangle(padding,y,Width-padding*2,height));
+            y+=height;
+        }
+    }
+    private int RowAt(int y)
+    {
+        for(int i=0;i<rowBounds.Count;i++)if(!items[i].Separator&&rowBounds[i].Contains(Width/2,y))return i;
+        return -1;
+    }
+    private void MoveHover(int direction)
+    {
+        if(items.Count==0)return;
+        int start=hover<0?(direction>0?-1:0):hover;
+        for(int step=1;step<=items.Count;step++)
+        {
+            int next=(start+direction*step+items.Count*2)%items.Count;
+            if(!items[next].Separator){hover=next;Invalidate();return;}
+        }
+    }
+    private void Choose(int index)
+    {
+        if(choosing||index<0||index>=items.Count||items[index].Separator)return;
+        choosing=true;
+        if(items[index].Action!=null)items[index].Action();
+        Close();
+    }
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);LayoutRows();MoveHover(1);
+    }
+    protected override void OnDeactivate(EventArgs e){base.OnDeactivate(e);if(!choosing)Close();}
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(Colors==null)return;
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Colors.Surface);
+        using(var path=Ui.Round(new RectangleF(0.5f,0.5f,Width-1.5f,Height-1.5f),10*ScaleFactor))
+        using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
+        LayoutRows();
+        for(int i=0;i<items.Count;i++)
+        {
+            var item=items[i];var bounds=rowBounds[i];
+            if(item.Separator)
+            {
+                using(var pen=new Pen(Ui.Blend(Colors.Line,Colors.Surface,0.2f),1f))
+                    g.DrawLine(pen,padding+(int)Math.Round(8*ScaleFactor),bounds.Y+bounds.Height/2f,Width-padding-(int)Math.Round(8*ScaleFactor),bounds.Y+bounds.Height/2f);
+                continue;
+            }
+            if(i==hover)Ui.Fill(g,Colors.Hover,new RectangleF(bounds.X+2,bounds.Y+2,bounds.Width-4,bounds.Height-4),radius);
+            var textRect=new Rectangle(bounds.X+(int)Math.Round(10*ScaleFactor),bounds.Y,bounds.Width-(int)Math.Round(20*ScaleFactor),bounds.Height);
+            TextRenderer.DrawText(g,item.Text,Font,textRect,Colors.Ink,
+                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+        }
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int index=RowAt(e.Y);
+        if(index!=hover){hover=index;Invalidate();}
+        base.OnMouseMove(e);
+    }
+    protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();base.OnMouseLeave(e);}
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if(e.Button==MouseButtons.Left)Choose(RowAt(e.Y));
+        base.OnMouseUp(e);
+    }
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if(keyData==Keys.Down){MoveHover(1);return true;}
+        if(keyData==Keys.Up){MoveHover(-1);return true;}
+        if(keyData==Keys.Home){hover=-1;MoveHover(1);return true;}
         if(keyData==Keys.Enter){Choose(hover);return true;}
         if(keyData==Keys.Escape){Close();return true;}
         return base.ProcessDialogKey(keyData);
