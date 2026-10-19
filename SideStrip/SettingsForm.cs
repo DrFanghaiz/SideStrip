@@ -56,7 +56,7 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedChoice intervalChoice=new SegmentedChoice(new[]{"0.5 秒","1 秒","2 秒","5 秒"});
     private readonly ThemedComboBox groupFilter=new ThemedComboBox(),deviceFilter=new ThemedComboBox(),monitor=new ThemedComboBox(),gpu=new ThemedComboBox();
     private readonly TextBox search=new TextBox(),details=new TextBox(),permission=new TextBox();
-    private readonly DataGridView grid=new DataGridView();
+    private readonly DataGridView grid=new DataGridView(),thresholdGrid=new DataGridView();
     private readonly ActionButton addEveryday=new ActionButton(),addResults=new ActionButton(),removeResults=new ActionButton(),clearFilters=new ActionButton();
     private readonly ActionButton detailToggle=new ActionButton(),resetStyle=new ActionButton(),discover=new ActionButton();
     private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
@@ -214,11 +214,12 @@ internal sealed class SettingsForm : Form
         clickThroughChoice.SelectedIndexChanged+=delegate{if(initialized){if(clickThroughChoice.SelectedIndex==1&&trayIconChoice.SelectedIndex==0)trayIconChoice.SelectedIndex=1;Changed();}};
 
         pageTitles[3]=LabelAt(thresholdPage,"阈值",24,24,320,32,titleFont);pageTitles[3].Name="thresholdTitle";
-        pageDescs[3]=LabelAt(thresholdPage,"为指标设置警告与严重两级阈值。",24,56,512,16,smallFont);
-        LabelAt(thresholdPage,"两级阈值",24,88,160,20,bodyFont);
-        LabelAt(thresholdPage,"警告",24,120,128,20,bodyFont);LabelAt(thresholdPage,"达到阈值时以警告色显示",280,120,256,20,smallFont);
-        LabelAt(thresholdPage,"严重",24,160,128,20,bodyFont);LabelAt(thresholdPage,"达到阈值时以严重色显示",280,160,256,20,smallFont);
-        LabelAt(thresholdPage,"阈值编辑将随监控项目录一起接入；当前保留页面结构与配色语义。",24,216,512,20,smallFont);
+        pageDescs[3]=LabelAt(thresholdPage,"为数值指标设置警告与严重阈值；显示 — 表示未设置。",24,56,512,16,smallFont);
+        ConfigureThresholdGrid();
+        thresholdGrid.Name="thresholdGrid";thresholdPage.Controls.Add(thresholdGrid);
+        thresholdGrid.CellEndEdit+=ThresholdEdited;
+        LabelAt(thresholdPage,"双击单元格填写数字；到达阈值后横条数值变色；严重阈值必须大于警告阈值。",24,568,512,16,smallFont);
+        RefreshThresholds();
 
         pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
         pageDescs[5]=LabelAt(aboutPage,"版本、数据来源与设计参考。",24,56,512,16,smallFont);
@@ -526,6 +527,7 @@ internal sealed class SettingsForm : Form
         barSize.SetBounds(fieldX,P(360),fieldW,P(32));
         weightLabel.SetBounds(m,P(408),labelW,P(32));
         barWeight.SetBounds(fieldX,P(408),fieldW,P(32));
+        thresholdGrid.SetBounds(m,P(88),inner,P(464));
         previewHeading.SetBounds(m,P(456),inner,P(24));
         preview.SetBounds(m,P(504),inner,P(64));
         previewCaption.SetBounds(m,PreviewCaptionTop(),inner,P(16));
@@ -1017,6 +1019,7 @@ internal sealed class SettingsForm : Form
         for(int i=0;i<navItems.Length;i++)navItems[i].Selected=i==index;
         Arrange();
         if(index==1)RefreshPreview();
+        if(index==3)RefreshThresholds();
     }
     public void UpdateMetrics(MetricInfo[] metrics,string message,bool isDiscovering)
     {
@@ -1062,12 +1065,81 @@ internal sealed class SettingsForm : Form
         next.BarFontSize=BarSizes[Math.Max(0,Math.Min(BarSizes.Length-1,barSize.SelectedIndex))];next.BarFontBold=barWeight.SelectedIndex==1;
         next.AutoStart=autoStartChoice.SelectedIndex==1;next.ShowTrayIcon=trayIconChoice.SelectedIndex==1;
         next.TrayDoubleClick=trayDoubleChoice.SelectedIndex;next.ClickThrough=clickThroughChoice.SelectedIndex==1;
+        next.Thresholds=draft.Thresholds.Where(p=>selectedIds.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);
         next.MonitorId=SelectedKey(monitor);next.GpuId=SelectedKey(gpu);return next;
     }
     private bool IsChanged()
     {
-        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.BarFont!=original.BarFont||next.BarFontSize!=original.BarFontSize||next.BarFontBold!=original.BarFontBold||next.AutoStart!=original.AutoStart||next.ShowTrayIcon!=original.ShowTrayIcon||next.TrayDoubleClick!=original.TrayDoubleClick||next.ClickThrough!=original.ClickThrough||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
+        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.BarFont!=original.BarFont||next.BarFontSize!=original.BarFontSize||next.BarFontBold!=original.BarFontBold||next.AutoStart!=original.AutoStart||next.ShowTrayIcon!=original.ShowTrayIcon||next.TrayDoubleClick!=original.TrayDoubleClick||next.ClickThrough!=original.ClickThrough||!SameThresholds(next.Thresholds,original.Thresholds)||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
             !next.MetricIds.SequenceEqual(original.MetricIds)||next.MetricStyles.Count!=original.MetricStyles.Count||next.MetricStyles.Any(p=>!original.MetricStyles.ContainsKey(p.Key)||p.Value.Label!=original.MetricStyles[p.Key].Label||p.Value.Decimals!=original.MetricStyles[p.Key].Decimals);
+    }
+    private static bool SameThresholds(Dictionary<string,MetricThreshold> a,Dictionary<string,MetricThreshold> b)
+    {
+        if(a==null||b==null)return a==b;
+        if(a.Count!=b.Count)return false;
+        foreach(var pair in a)
+        {
+            MetricThreshold other;
+            if(!b.TryGetValue(pair.Key,out other)||pair.Value.Warn!=other.Warn||pair.Value.Crit!=other.Crit)return false;
+        }
+        return true;
+    }
+    private void ConfigureThresholdGrid()
+    {
+        thresholdGrid.AllowUserToAddRows=false;thresholdGrid.AllowUserToDeleteRows=false;thresholdGrid.AllowUserToResizeRows=false;
+        thresholdGrid.RowHeadersVisible=false;thresholdGrid.MultiSelect=false;
+        thresholdGrid.SelectionMode=DataGridViewSelectionMode.CellSelect;
+        thresholdGrid.EditMode=DataGridViewEditMode.EditOnKeystrokeOrF2;
+        thresholdGrid.BorderStyle=BorderStyle.None;thresholdGrid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
+        thresholdGrid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        thresholdGrid.ColumnHeadersHeight=P(32);thresholdGrid.RowTemplate.Height=P(40);
+        thresholdGrid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
+        thresholdGrid.DefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        thresholdGrid.ColumnHeadersDefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        thresholdGrid.Columns.AddRange(new DataGridViewColumn[]{
+            new DataGridViewTextBoxColumn{Name="thresholdMetric",HeaderText="指标",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(160),SortMode=DataGridViewColumnSortMode.NotSortable},
+            new DataGridViewTextBoxColumn{Name="thresholdWarn",HeaderText="警告",Width=P(96),SortMode=DataGridViewColumnSortMode.NotSortable},
+            new DataGridViewTextBoxColumn{Name="thresholdCrit",HeaderText="严重",Width=P(96),SortMode=DataGridViewColumnSortMode.NotSortable}
+        });
+    }
+    private void RefreshThresholds()
+    {
+        if(colors==null)return;
+        updating=true;
+        try
+        {
+            thresholdGrid.Rows.Clear();
+            foreach(string id in selectedIds)
+            {
+                var item=Find(id);
+                if(item.Unit.Length==0)continue;
+                MetricThreshold threshold;draft.Thresholds.TryGetValue(id,out threshold);
+                int row=thresholdGrid.Rows.Add(item.Name+(item.Unit.Length==0?"":" ("+item.Unit+")"),
+                    threshold==null?"—":ThresholdText(threshold.Warn),threshold==null?"—":ThresholdText(threshold.Crit));
+                thresholdGrid.Rows[row].Tag=id;
+            }
+            thresholdGrid.ClearSelection();thresholdGrid.CurrentCell=null;
+        }
+        finally{updating=false;}
+    }
+    private static string ThresholdText(double value){return value>0?value.ToString("0.##"):"—";}
+    private void ThresholdEdited(object sender,DataGridViewCellEventArgs e)
+    {
+        if(updating||e.RowIndex<0||e.ColumnIndex<1)return;
+        string id=thresholdGrid.Rows[e.RowIndex].Tag as string;if(id==null)return;
+        string column=thresholdGrid.Columns[e.ColumnIndex].Name;
+        string text=Convert.ToString(thresholdGrid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value).Trim();
+        if(text=="—")text="";
+        double value=0;
+        if(text.Length!=0&&(!double.TryParse(text,out value)||value<0||value>1000000))
+        {ShowError("阈值必须是 0 到 1000000 的数字；留空表示不启用。");RefreshThresholds();return;}
+        MetricThreshold threshold;
+        if(!draft.Thresholds.TryGetValue(id,out threshold)){threshold=new MetricThreshold();draft.Thresholds[id]=threshold;}
+        if(column=="thresholdWarn")threshold.Warn=value;else threshold.Crit=value;
+        if(threshold.Warn>0&&threshold.Crit>0&&threshold.Crit<=threshold.Warn)
+        {ShowError("严重阈值必须大于警告阈值。");RefreshThresholds();return;}
+        if(threshold.Warn<=0&&threshold.Crit<=0)draft.Thresholds.Remove(id);
+        formError=null;Changed();
     }
     private void Changed(){formError=null;UpdatePreview();UpdateStatus();}
     private void UpdatePreview()
@@ -1141,7 +1213,7 @@ internal sealed class SettingsForm : Form
     {
         colors=Palette.For(ThemeChoice,AccentChoice);BackColor=colors.Background;ForeColor=colors.Ink;ApplyColors(this);
         preview.Colors=colors;preview.Invalidate();
-        foreach(var control in new Control[]{sidebar,content,pageHost,metricPage,appearancePage,collectionPage,summary,detailPanel,gridHost})control.BackColor=colors.Background;
+        foreach(var control in new Control[]{sidebar,content,pageHost,mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage,summary,detailPanel,gridHost})control.BackColor=colors.Background;
         actionBar.BackColor=colors.Surface;
         foreach(Control control in actionBar.Controls){control.BackColor=colors.Surface;if(control is Label)control.ForeColor=colors.Muted;else control.ForeColor=colors.Ink;}
         searchFrame.BackColor=colors.Surface;search.BackColor=colors.Surface;search.ForeColor=colors.Ink;
@@ -1151,6 +1223,12 @@ internal sealed class SettingsForm : Form
         grid.DefaultCellStyle.SelectionBackColor=colors.Hover;grid.DefaultCellStyle.SelectionForeColor=colors.Ink;
         grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         grid.ColumnHeadersDefaultCellStyle.Font=smallFont;grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
+        thresholdGrid.BackgroundColor=colors.Surface;thresholdGrid.GridColor=Ui.Blend(colors.Line,colors.Surface,0.55f);
+        thresholdGrid.DefaultCellStyle.BackColor=colors.Surface;thresholdGrid.DefaultCellStyle.ForeColor=colors.Ink;
+        thresholdGrid.DefaultCellStyle.SelectionBackColor=colors.Hover;thresholdGrid.DefaultCellStyle.SelectionForeColor=colors.Ink;
+        thresholdGrid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;thresholdGrid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
+        thresholdGrid.ColumnHeadersDefaultCellStyle.Font=smallFont;thresholdGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
+        thresholdGrid.EnableHeadersVisualStyles=false;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
         permission.BackColor=colors.Background;permission.ForeColor=colors.Ink;

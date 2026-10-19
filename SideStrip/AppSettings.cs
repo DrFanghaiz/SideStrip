@@ -13,6 +13,13 @@ internal sealed class MetricStyle
     public MetricStyle Copy() { return (MetricStyle)MemberwiseClone(); }
 }
 
+internal sealed class MetricThreshold
+{
+    public double Warn { get; set; }
+    public double Crit { get; set; }
+    public MetricThreshold Copy() { return (MetricThreshold)MemberwiseClone(); }
+}
+
 internal sealed class AppSettings
 {
     public string Theme { get; set; }
@@ -24,6 +31,7 @@ internal sealed class AppSettings
     public bool ShowTrayIcon { get; set; }
     public int TrayDoubleClick { get; set; }
     public bool ClickThrough { get; set; }
+    public Dictionary<string,MetricThreshold> Thresholds { get; set; }
     public string MonitorId { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }
@@ -33,7 +41,9 @@ internal sealed class AppSettings
     public AppSettings()
     {
         Theme="Light";Accent="Apple";BarFont="Segoe UI";BarFontSize=13.5f;BarFontBold=false;
-        AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;MonitorId="";GpuId="";IntervalMs=1000;
+        AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;
+        Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
+        MonitorId="";GpuId="";IntervalMs=1000;
         // New installations use the LiteMonitor-style catalogue. Existing
         // settings.json is read as-is; old ids remain valid and are not rewritten.
         MetricIds=MetricCatalog.DefaultLiteIds();
@@ -43,7 +53,8 @@ internal sealed class AppSettings
     public AppSettings Copy()
     {
         var copy=(AppSettings)MemberwiseClone();copy.MetricIds=(string[])MetricIds.Clone();
-        copy.MetricStyles=MetricStyles.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);return copy;
+        copy.MetricStyles=MetricStyles.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);
+        copy.Thresholds=Thresholds.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);return copy;
     }
     public void Validate()
     {
@@ -53,6 +64,16 @@ internal sealed class AppSettings
         if(BarFontSize<9||BarFontSize>24)throw new ArgumentException("横条数值字号必须在 9 到 24 之间。");
         if(TrayDoubleClick<0||TrayDoubleClick>1)throw new ArgumentException("托盘双击动作无效。");
         if(ClickThrough&&!ShowTrayIcon)throw new ArgumentException("开启鼠标穿透时必须保留托盘图标，否则无法关闭穿透。");
+        if(Thresholds==null)throw new ArgumentException("阈值设置不能为空。");
+        foreach(var entry in Thresholds)
+        {
+            if(string.IsNullOrWhiteSpace(entry.Key)||entry.Value==null)throw new ArgumentException("阈值设置无效。");
+            var threshold=entry.Value;
+            if(double.IsNaN(threshold.Warn)||double.IsInfinity(threshold.Warn)||double.IsNaN(threshold.Crit)||double.IsInfinity(threshold.Crit)||
+                threshold.Warn<0||threshold.Crit<0||threshold.Warn>1000000||threshold.Crit>1000000)
+                throw new ArgumentException("阈值必须是 0 到 1000000 的数字。");
+            if(threshold.Warn>0&&threshold.Crit>0&&threshold.Crit<=threshold.Warn)throw new ArgumentException("严重阈值必须大于警告阈值。");
+        }
         if(IntervalMs!=500&&IntervalMs!=1000&&IntervalMs!=2000&&IntervalMs!=5000)throw new ArgumentException("刷新间隔必须是 0.5、1、2 或 5 秒。");
         if(MetricIds==null||MetricIds.Length==0)throw new ArgumentException("请至少选择一项显示指标。");
         if(MetricIds.Any(string.IsNullOrWhiteSpace)||MetricIds.Distinct(StringComparer.Ordinal).Count()!=MetricIds.Length)
@@ -84,6 +105,7 @@ internal sealed class AppSettings
             settings.MetricIds=ids.ToArray();
         }
         if(settings.ClickThrough)settings.ShowTrayIcon=true;
+        if(settings.Thresholds==null)settings.Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
         settings.Validate();return settings;
     }
     public static AppSettings Load(){return File.Exists(FilePath)?Parse(File.ReadAllText(FilePath,Encoding.UTF8)):new AppSettings();}

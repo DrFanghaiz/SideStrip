@@ -233,6 +233,16 @@ internal sealed class MonitorBar : Form
         if(key=="SYS")return item.ShortName;
         return "";
     }
+    private Color ValueColor(string id,MetricInfo live)
+    {
+        MetricThreshold threshold;
+        if(live==null||live.Unit.Length==0||settings.Thresholds==null||!settings.Thresholds.TryGetValue(id,out threshold))return colors.Ink;
+        if(!live.Value.HasValue)return colors.Ink;
+        double value=live.Value.Value;
+        if(threshold.Crit>0&&value>=threshold.Crit)return colors.Critical;
+        if(threshold.Warn>0&&value>=threshold.Warn)return colors.Warn;
+        return colors.Ink;
+    }
     private int MeasureGroupWidth(IDeviceContext context,BarGroup group,Font titles,Font labels,Font values,float dpiScale,AppSettings options)
     {
         int width=TextWidth(context,group.Title,titles)+P(12);
@@ -601,7 +611,7 @@ internal sealed class MonitorBar : Form
                 MetricInfo live;string text=current.TryGetValue(item.Id,out live)?MetricCatalog.Format(live,style):"—";
                 if(samplingError!=null||text=="—"||item.Unit=="s")
                 {
-                    Color color=samplingError!=null?colors.Warning:(text=="—"?colors.Muted:colors.Ink);
+                    Color color=samplingError!=null?colors.Warning:(text=="—"?colors.Muted:ValueColor(item.Id,live));
                     int width=TextWidth(g,text,valueFont);
                     TextRenderer.DrawText(g,text,valueFont,new Rectangle(x,bounds.Y,width,bounds.Height),color,
                         TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
@@ -611,7 +621,7 @@ internal sealed class MonitorBar : Form
                 {
                     string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
                     int numberWidth=TextWidth(g,number,valueFont);
-                    TextRenderer.DrawText(g,number,valueFont,new Rectangle(x,bounds.Y,numberWidth,bounds.Height),colors.Ink,
+                    TextRenderer.DrawText(g,number,valueFont,new Rectangle(x,bounds.Y,numberWidth,bounds.Height),ValueColor(item.Id,live),
                         TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
                     x+=numberWidth;
                     if(unit.Length!=0)
