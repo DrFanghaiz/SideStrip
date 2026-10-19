@@ -26,7 +26,9 @@ internal sealed class AppSettings
     public AppSettings()
     {
         Theme="Light";Accent="Apple";MonitorId="";GpuId="";IntervalMs=1000;
-        MetricIds=new[]{"cpu.usage","gpu.usage","gpu.temperature","memory.used","network.download","network.upload"};
+        // New installations use the LiteMonitor-style catalogue. Existing
+        // settings.json is read as-is; old ids remain valid and are not rewritten.
+        MetricIds=MetricCatalog.DefaultLiteIds();
         MetricStyles=new Dictionary<string,MetricStyle>(StringComparer.Ordinal);
     }
     public MetricStyle StyleFor(string id) {MetricStyle style;return MetricStyles.TryGetValue(id,out style)?style:new MetricStyle();}

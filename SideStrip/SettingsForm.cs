@@ -18,7 +18,7 @@ internal sealed class SettingsForm : Form
     private AppSettings original,draft;
     private readonly List<string> selectedIds;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
-    private readonly HashSet<string> commonIds=new HashSet<string>(MetricCatalog.Common().Select(m=>m.Id),StringComparer.Ordinal);
+    private readonly HashSet<string> commonIds=new HashSet<string>(MetricCatalog.LiteItems().Select(m=>m.Id),StringComparer.Ordinal);
     private readonly float scale;
     private readonly Font bodyFont,smallFont,navFont,titleFont;
     private Palette colors;
@@ -517,11 +517,11 @@ internal sealed class SettingsForm : Form
     private void OpenAddMetrics()
     {
         if(!FinishEdit())return;
-        using(var dialog=new AddMetricsDialog(this,colors,scale,bodyFont,smallFont,titleFont,catalogue.Values.ToArray(),draft,selectedIds,Everyday))
+        using(var dialog=new AddMetricsDialog(this,colors,scale,bodyFont,smallFont,titleFont,catalogue.Values.ToArray(),draft,selectedIds,MetricCatalog.DefaultLiteIds()))
         {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             var ids=new List<string>(dialog.ChosenIds);
-            if(dialog.PresetRequested)ids.AddRange(Everyday);
+            if(dialog.PresetRequested)ids.AddRange(MetricCatalog.DefaultLiteIds());
             foreach(string id in ids)if(!selectedIds.Contains(id))selectedIds.Add(id);
             if(pageChoice.SelectedIndex!=0)pageChoice.SelectedIndex=0;
             ShowSelected();Changed();
@@ -584,7 +584,10 @@ internal sealed class SettingsForm : Form
         if(metrics!=null)
         {
             string definition=string.Join("|",metrics.Select(m=>m.Id+":"+m.Group+":"+m.DeviceId+":"+m.Unit));
-            catalogue.Clear();foreach(var item in metrics)catalogue[item.Id]=item;
+            catalogue.Clear();
+            foreach(var lite in MetricCatalog.LiteItems())catalogue[lite.Id]=lite;
+            foreach(var legacy in MetricCatalog.Common())catalogue[legacy.Id]=legacy;
+            foreach(var item in metrics)catalogue[item.Id]=item;
             if(definition!=lastDefinition)
             {
                 lastDefinition=definition;RebuildChoices();RebuildGrid();UpdatePreview();
@@ -789,7 +792,7 @@ internal sealed class AddMetricsDialog : Form
     private readonly float scale;
     private readonly Font bodyFont,smallFont;
     private readonly MetricInfo[] metrics;
-    private readonly int totalMetrics;
+    private readonly MetricInfo[] liteMetrics;
     private readonly string[] presetIds;
     private readonly AppSettings draft;
     private readonly HashSet<string> selected;
@@ -797,6 +800,7 @@ internal sealed class AddMetricsDialog : Form
     private readonly List<MetricInfo> visible=new List<MetricInfo>();
     private readonly DataGridView grid=new DataGridView();
     private readonly TextBox search=new TextBox();
+    private readonly SegmentedChoice rangeChoice=new SegmentedChoice(new[]{"常用目录","高级原始"});
     private readonly Label searchHint,empty,countLabel;
     private readonly Panel searchFrame=new Panel(),listHost=new Panel(),footer=new Panel();
     private readonly ActionButton cancel=new ActionButton(),add=new ActionButton(),preset=new ActionButton();
@@ -810,8 +814,14 @@ internal sealed class AddMetricsDialog : Form
     {
         this.colors=colors;this.scale=scale;bodyFont=body;smallFont=small;this.draft=draft;this.presetIds=presetIds??new string[0];
         selected=new HashSet<string>(selectedIds??new string[0],StringComparer.Ordinal);
-        var allMetrics=metrics??new MetricInfo[0];totalMetrics=allMetrics.Length;
-        this.metrics=allMetrics.Where(m=>!selected.Contains(m.Id)).OrderBy(m=>m.Group,StringComparer.CurrentCulture).ThenBy(m=>m.Name,StringComparer.CurrentCulture).ToArray();
+        var allMetrics=metrics??new MetricInfo[0];
+        var liteById=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
+        foreach(var metric in allMetrics)if(MetricCatalog.IsLite(metric.Id))liteById[metric.Id]=metric;
+        liteMetrics=MetricCatalog.LiteItems().Where(m=>!selected.Contains(m.Id)).Select(m=>{
+            MetricInfo live;return liteById.TryGetValue(m.Id,out live)?live:m;
+        }).ToArray();
+        this.metrics=allMetrics.Where(m=>!selected.Contains(m.Id)&&!MetricCatalog.IsLite(m.Id)).
+            OrderBy(m=>m.Group,StringComparer.CurrentCulture).ThenBy(m=>m.Name,StringComparer.CurrentCulture).ToArray();
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;KeyPreview=true;
         AutoScaleMode=AutoScaleMode.None;Font=body;BackColor=colors.Background;ForeColor=colors.Ink;
         Size=new Size(P(640),P(600));
@@ -826,10 +836,10 @@ internal sealed class AddMetricsDialog : Form
         var heading=LabelAt(this,"添加指标",24,24,592,32,title);
         heading.Name="addMetricTitle";heading.BackColor=colors.Background;heading.ForeColor=colors.Ink;
         heading.MouseDown+=DragDialog;
-        var description=LabelAt(this,"搜索并勾选要加入横条的指标；添加只改草稿，不会直接保存。",24,56,592,16,smallFont);
+        var description=LabelAt(this,"默认显示 LiteMonitor 监控目录；高级可查看原始传感器。",24,56,592,16,smallFont);
         description.Name="addMetricDescription";description.BackColor=colors.Background;description.ForeColor=colors.Muted;
 
-        searchFrame.SetBounds(P(24),P(88),P(592),P(40));searchFrame.BackColor=colors.Surface;Controls.Add(searchFrame);
+        searchFrame.SetBounds(P(24),P(88),P(400),P(40));searchFrame.BackColor=colors.Surface;Controls.Add(searchFrame);
         searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             var r=new RectangleF(0,0,searchFrame.Width-1,searchFrame.Height-1);
@@ -848,13 +858,17 @@ internal sealed class AddMetricsDialog : Form
             searchFrame.BackColor=colors.Surface;
         };
         search.Name="addMetricSearch";search.AccessibleName="搜索要添加的指标";search.BorderStyle=BorderStyle.None;
-        search.Font=bodyFont;search.BackColor=colors.Surface;search.ForeColor=colors.Ink;search.SetBounds(P(40),P(8),P(536),P(24));searchFrame.Controls.Add(search);
-        searchHint=LabelAt(searchFrame,"搜索指标、设备或分类",40,8,536,24,bodyFont);
+        search.Font=bodyFont;search.BackColor=colors.Surface;search.ForeColor=colors.Ink;search.SetBounds(P(40),P(8),P(344),P(24));searchFrame.Controls.Add(search);
+        searchHint=LabelAt(searchFrame,"搜索指标、设备或分类",40,8,344,24,bodyFont);
         searchHint.Cursor=Cursors.IBeam;searchHint.BackColor=colors.Surface;searchHint.ForeColor=colors.Muted;
         searchHint.Click+=delegate{search.Focus();};searchFrame.Click+=delegate{search.Focus();};
         search.GotFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
         search.LostFocus+=delegate{searchFrame.Invalidate();searchHint.Visible=search.Text.Length==0;};
         search.TextChanged+=delegate{searchHint.Visible=search.Text.Length==0;if(!updating)Rebuild();};
+        rangeChoice.Name="addMetricRange";rangeChoice.AccessibleName="指标目录范围";rangeChoice.Font=bodyFont;
+        rangeChoice.ScaleFactor=scale;rangeChoice.Colors=colors;rangeChoice.SetBounds(P(440),P(88),P(176),P(40));
+        rangeChoice.SelectedIndex=0;Controls.Add(rangeChoice);
+        rangeChoice.SelectedIndexChanged+=delegate{if(!updating)Rebuild();};
 
         listHost.SetBounds(P(24),P(144),P(592),P(392));listHost.BackColor=colors.Surface;Controls.Add(listHost);
         listHost.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Ui.Blend(colors.Line,colors.Surface,0.25f),1f))e.Graphics.DrawLine(pen,0,0,listHost.Width,0);};
@@ -864,7 +878,7 @@ internal sealed class AddMetricsDialog : Form
 
         footer.SetBounds(0,P(536),P(640),P(64));footer.BackColor=colors.Surface;Controls.Add(footer);
         footer.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.35f),1f))e.Graphics.DrawLine(pen,0,0,footer.Width,0);};
-        ButtonAt(footer,preset,"addEverydayQuick","添加常用 7 项",24,16,160);preset.AccessibleDescription="追加 CPU、CPU 温度、GPU、GPU 温度、内存、下载和上传。";
+        ButtonAt(footer,preset,"addEverydayQuick","添加默认指标",24,16,160);preset.AccessibleDescription="追加 LiteMonitor 默认可见指标；保留现有指标。";
         preset.Click+=delegate{if(!AnyPresetMissing())return;PresetRequested=true;DialogResult=DialogResult.OK;Close();};
         countLabel=LabelAt(footer,"已选 0 项",200,24,216,16,smallFont);countLabel.Name="addMetricCount";countLabel.ForeColor=colors.Muted;
         ButtonAt(footer,cancel,"addCancel","取消",432,16,80);cancel.Quiet=true;cancel.Click+=delegate{DialogResult=DialogResult.Cancel;Close();};
@@ -956,7 +970,8 @@ internal sealed class AddMetricsDialog : Form
         if(updating)return;
         string query=search.Text.Trim();
         visible.Clear();
-        foreach(var item in metrics)
+        var source=rangeChoice.SelectedIndex==0?liteMetrics:metrics;
+        foreach(var item in source)
         {
             if(query.Length!=0&&(item.Name+" "+item.ShortName+" "+item.Device+" "+item.Group+" "+item.Unit+" "+item.Id).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0)continue;
             visible.Add(item);
@@ -974,7 +989,9 @@ internal sealed class AddMetricsDialog : Form
         }
         grid.ResumeLayout();updating=false;
         empty.Visible=visible.Count==0;
-        empty.Text=query.Length!=0?"没有匹配的指标":totalMetrics==0?"指标目录为空，先刷新设备或指标。":metrics.Length==0?"全部指标已添加。":"没有可添加的指标";
+        empty.Text=query.Length!=0?"没有匹配的指标":rangeChoice.SelectedIndex==0?
+            (liteMetrics.Length==0?"默认目录已全部添加。":"没有可添加的指标"):
+            (metrics.Length==0?"没有可添加的原始传感器。":"没有可添加的指标");
         if(empty.Visible)empty.BringToFront();
         AddState();
     }
@@ -989,6 +1006,7 @@ internal sealed class AddMetricsDialog : Form
         foreach(Control control in new Control[]{searchFrame,listHost,footer})control.BackColor=colors.Surface;
         foreach(Control control in footer.Controls){control.BackColor=colors.Surface;control.ForeColor=control is Label?colors.Muted:colors.Ink;}
         foreach(var button in new[]{cancel,add,preset}){button.Colors=colors;button.ScaleFactor=scale;button.Font=bodyFont;}
+        rangeChoice.Colors=colors;rangeChoice.ScaleFactor=scale;rangeChoice.Font=bodyFont;rangeChoice.BackColor=colors.Background;
         search.BackColor=colors.Surface;search.ForeColor=colors.Ink;search.Font=bodyFont;
         searchHint.BackColor=colors.Surface;searchHint.ForeColor=colors.Muted;searchHint.Font=bodyFont;
         grid.BackgroundColor=colors.Surface;grid.GridColor=Ui.Blend(colors.Line,colors.Surface,0.35f);

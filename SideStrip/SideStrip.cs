@@ -102,6 +102,7 @@ internal sealed class MonitorBar : Form
     public MonitorBar(Screen screen,AppSettings initial,bool openSettings)
     {
         settings=initial.Copy();openSettingsOnStart=openSettings;colors=Palette.For(settings.Theme,settings.Accent);
+        foreach(var metric in MetricCatalog.LiteItems())catalogue.Add(metric.Id,metric);
         foreach(var metric in MetricCatalog.Common())catalogue.Add(metric.Id,metric);
         Text="SideStrip — 副屏性能监控";AccessibleName="SideStrip 副屏性能监控";
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;ShowInTaskbar=false;DoubleBuffered=true;
@@ -335,9 +336,20 @@ internal sealed class MonitorBar : Form
         {
             if(id=="cpu.temperature")groups.Add("CPU");
             else if(id.StartsWith("gpu.",StringComparison.Ordinal))groups.Add("GPU");
-            else{string group;if(hardwareGroups.TryGetValue(id,out group))groups.Add(group);}
+            else
+            {
+                string[] liteGroups=MetricCatalog.LiteGroups(id);
+                if(liteGroups.Length!=0){foreach(string group in liteGroups)groups.Add(group);}
+                else{string group;if(hardwareGroups.TryGetValue(id,out group))groups.Add(group);}
+            }
         }
         return groups.ToArray();
+    }
+    private static string[] SystemIdsFor(string[] ids)
+    {
+        if(ids.Any(id=>id=="NET.Up"||id=="NET.Down"))
+            return ids.Concat(new[]{"network.upload","network.download"}).ToArray();
+        return ids;
     }
     private MetricInfo[] Combine(MetricInfo[] system,HardwareReading devices,MetricInfo[] disks)
     {
@@ -352,6 +364,7 @@ internal sealed class MonitorBar : Form
         foreach(string id in new[]{"gpu.usage","gpu.temperature"}){items[id].Device=devices.ActiveGpuName??"";items[id].DeviceId=devices.ActiveGpuId??"";}
         foreach(var item in MetricCatalog.Hardware(devices))items[item.Id]=item;
         foreach(var item in disks)items[item.Id]=item;
+        foreach(var lite in MetricCatalog.LiteItems())items[lite.Id]=MetricCatalog.ResolveLite(lite,items,devices);
         return items.Values.ToArray();
     }
     private void Collect(object sender,DoWorkEventArgs e)
@@ -377,11 +390,11 @@ internal sealed class MonitorBar : Form
                     systemMetrics.Dispose();systemMetrics=null;wake.WaitOne();continue;
                 }
                 hardware.Configure(SelectedGroups(work.Settings.MetricIds));
-                bool needsDisk=work.Settings.MetricIds.Any(id=>id.StartsWith("pdh:",StringComparison.Ordinal));
+                bool needsDisk=work.Settings.MetricIds.Any(id=>id.StartsWith("pdh:",StringComparison.Ordinal)||MetricCatalog.LiteNeedsDisk(id));
                 if(needsDisk&&diskMetrics==null)diskMetrics=new DiskMetrics();
                 if(!needsDisk&&diskMetrics!=null){diskMetrics.Dispose();diskMetrics=null;}
                 var devices=hardware.Read();
-                var metrics=Combine(systemMetrics.Read(work.Settings.MetricIds,false),devices,diskMetrics==null?new MetricInfo[0]:diskMetrics.Read());
+                var metrics=Combine(systemMetrics.Read(SystemIdsFor(work.Settings.MetricIds),false),devices,diskMetrics==null?new MetricInfo[0]:diskMetrics.Read());
                 if(worker.CancellationPending)break;
                 worker.ReportProgress(0,new Reading{Revision=work.Revision,Discovery=completedDiscovery,Metrics=metrics,PermissionStatus=devices.PermissionStatus});
                 wake.WaitOne(work.Settings.IntervalMs);

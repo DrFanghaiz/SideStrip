@@ -37,14 +37,14 @@ internal static class SettingsChecks
             using(var form=Create(null))
             {
                 Field<SegmentedChoice>(form,"scope").SelectedIndex=1;
-                Assert(Grid(form).Rows.Count==26,"Common view must contain 26 definitions.");
+                Assert(Grid(form).Rows.Count==32,"Common view must contain 32 LiteMonitor definitions.");
                 Field<SegmentedChoice>(form,"scope").SelectedIndex=2;
-                Assert(Grid(form).Rows.Count==29,"All view must include device sensors.");
+                Assert(Grid(form).Rows.Count==61,"All view must include the Lite catalogue, legacy ids and device sensors.");
                 Field<TextBox>(form,"search").Text="GPU test B";
                 Assert(Grid(form).Rows.Count==1,"Search must match the device name.");
                 Field<TextBox>(form,"search").Text="";
                 Select(Field<ThemedComboBox>(form,"groupFilter"),"GPU");Invoke(form,"RebuildGrid");
-                Assert(Grid(form).Rows.Count==4,"GPU category must retain common and device metrics.");
+                Assert(Grid(form).Rows.Count==10,"GPU category must retain Lite, legacy and device metrics.");
                 Select(Field<ThemedComboBox>(form,"deviceFilter"),"GPU test B");Invoke(form,"RebuildGrid");
                 Assert(Grid(form).Rows.Count==1,"Device filter must narrow within category.");
             }

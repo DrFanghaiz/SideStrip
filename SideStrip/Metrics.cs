@@ -5,7 +5,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -13,6 +15,7 @@ using System.Windows.Forms;
 internal sealed class MetricInfo
 {
     public string Id="",Name="",ShortName="",Group="",Device="",DeviceId="",Unit="",Status="",SourceGroup="",Source="";
+    public string TextValue="";
     public double? Value;
     public MetricInfo Copy(){return (MetricInfo)MemberwiseClone();}
 }
@@ -20,8 +23,18 @@ internal sealed class MetricInfo
 internal static class MetricCatalog
 {
     private static readonly HashSet<string> CommonIds=new HashSet<string>(Common().Select(m=>m.Id),StringComparer.Ordinal);
+    private static readonly MetricInfo[] LiteDefinitions=BuildLite();
+    private static readonly HashSet<string> LiteIds=new HashSet<string>(LiteDefinitions.Select(m=>m.Id),StringComparer.Ordinal);
+    private static readonly Dictionary<string,LiteBinding> LiteBindingTable=BuildLiteBindings();
+    private static readonly string[] DefaultLiteIdList={
+        "CPU.Load","CPU.Temp","GPU.Load","GPU.Temp","GPU.VRAM","MEM.Load",
+        "DISK.Read","DISK.Write","NET.Down","NET.Up","DASH.Uptime"
+    };
+    private const string LiteUnsupported="当前版本未接入（FPS 需 PresentMon；数据统计需持久化）";
     private static MetricInfo Make(string id,string name,string shortName,string group,string unit)
     {return new MetricInfo{Id=id,Name=name,ShortName=shortName,Group=group,Unit=unit,Status="等待采样"};}
+    private static MetricInfo MakeLite(string id,string name,string shortName,string group,string unit,string source,string status="等待采样")
+    {return new MetricInfo{Id=id,Name=name,ShortName=shortName,Group=group,Unit=unit,Source=source,Status=status};}
     public static MetricInfo[] Common()
     {
         return new[]{
@@ -40,6 +53,212 @@ internal static class MetricCatalog
             Make("app.private","SideStrip 专用内存","专用内存","本程序","MiB"),
             Make("battery.percent","电池剩余电量","电量","电池","%"),Make("battery.remaining","电池预计剩余时间","续航","电池","s")
         };
+    }
+    // The fixed LiteMonitor-style catalogue. The logical keys are stable; the
+    // old SideStrip ids remain available through Common() for saved settings.
+    private static MetricInfo[] BuildLite()
+    {
+        return new[]{
+            MakeLite("DASH.HOST","主机名","主机","DASH","","Windows Environment.MachineName · 当前计算机名"),
+            MakeLite("DASH.Time","当前时间","时间","DASH","","本机当前时间 · HH:mm:ss"),
+            MakeLite("DASH.Uptime","运行时间","运行","DASH","s","Windows GetTickCount64 · 自启动时间"),
+            MakeLite("DASH.IP","内网 IP","IP","DASH","","Windows 网络接口 · 第一块活动 IPv4"),
+
+            MakeLite("CPU.Load","CPU 使用率","CPU","CPU","%","Windows GetSystemTimes · 整机时间差分"),
+            MakeLite("CPU.Temp","CPU 温度","CPU温","CPU","°C","LibreHardwareMonitor · CPU 封装/控制温度候选"),
+            MakeLite("CPU.Clock","CPU 频率","CPU频","CPU","MHz","LibreHardwareMonitor · CPU Clock 传感器（第一项）"),
+            MakeLite("CPU.Power","CPU 功耗","CPU功","CPU","W","LibreHardwareMonitor · CPU Package/Cores Power（第一项）"),
+            MakeLite("CPU.Voltage","CPU 电压","CPU压","CPU","V","LibreHardwareMonitor · CPU Core/VID Voltage（第一项）"),
+            MakeLite("CPU.Fan","CPU 风扇","CPU扇","CPU","RPM","LibreHardwareMonitor · CPU/主板 Fan 传感器（第一项）"),
+            MakeLite("CPU.Pump","CPU 水泵","CPU泵","CPU","RPM","LibreHardwareMonitor · Pump/Water/AIO Fan 传感器（第一项）"),
+
+            MakeLite("GPU.Load","GPU 使用率","GPU","GPU","%","LibreHardwareMonitor · 所选显卡核心负载"),
+            MakeLite("GPU.Temp","GPU 温度","GPU温","GPU","°C","LibreHardwareMonitor · 所选显卡核心温度"),
+            MakeLite("GPU.Clock","GPU 频率","GPU频","GPU","MHz","LibreHardwareMonitor · GPU Core Clock 传感器（第一项）"),
+            MakeLite("GPU.Power","GPU 功耗","GPU功","GPU","W","LibreHardwareMonitor · GPU Package/Board Power（第一项）"),
+            MakeLite("GPU.Fan","GPU 风扇","GPU扇","GPU","RPM","LibreHardwareMonitor · GPU Fan 传感器（第一项）"),
+            MakeLite("GPU.VRAM","显存占用","显存","GPU","GiB","LibreHardwareMonitor · GPU 已用显存传感器（第一项）"),
+
+            MakeLite("MEM.Load","内存占用","内存","HOST","%","Windows GlobalMemoryStatusEx · 物理内存使用率"),
+            MakeLite("FPS","实时帧率","FPS","HOST","FPS","当前版本未接入（FPS 需 PresentMon）",LiteUnsupported),
+            MakeLite("MOBO.Temp","主板温度","主板","HOST","°C","LibreHardwareMonitor · 主板温度传感器（第一项）"),
+            MakeLite("DISK.Temp","磁盘温度","盘温","HOST","°C","LibreHardwareMonitor · Storage 温度传感器（第一项）"),
+            MakeLite("CASE.Fan","机箱风扇","机箱","HOST","RPM","LibreHardwareMonitor · 机箱/主板风扇传感器（第一项）"),
+
+            MakeLite("BAT.Percent","电池电量","电量","BAT","%","Windows PowerStatus · 电池剩余电量"),
+            MakeLite("BAT.Power","电池功耗","电功","BAT","W","LibreHardwareMonitor · Battery Power 传感器（第一项）"),
+            MakeLite("BAT.Voltage","电池电压","电压","BAT","V","LibreHardwareMonitor · Battery Voltage 传感器（第一项）"),
+            MakeLite("BAT.Current","电池电流","电流","BAT","A","LibreHardwareMonitor · Battery Current 传感器（第一项）"),
+
+            MakeLite("DISK.Read","磁盘读取","盘读","DISK","B/s","Windows PDH · PhysicalDisk(_Total) Disk Read Bytes/sec"),
+            MakeLite("DISK.Write","磁盘写入","盘写","DISK","B/s","Windows PDH · PhysicalDisk(_Total) Disk Write Bytes/sec"),
+
+            MakeLite("NET.Up","上传","上传","NET","B/s","Windows 网卡字节计数差分 · 活动 Ethernet/Wi-Fi 上传"),
+            MakeLite("NET.Down","下载","下载","NET","B/s","Windows 网卡字节计数差分 · 活动 Ethernet/Wi-Fi 下载"),
+
+            MakeLite("DATA.DayUp","今日上传","日上传","DATA","GiB","当前版本未接入（数据统计需持久化）",LiteUnsupported),
+            MakeLite("DATA.DayDown","今日下载","日下载","DATA","GiB","当前版本未接入（数据统计需持久化）",LiteUnsupported)
+        };
+    }
+    public static MetricInfo[] LiteItems()
+    {
+        var result=new MetricInfo[LiteDefinitions.Length];
+        for(int i=0;i<LiteDefinitions.Length;i++)result[i]=LiteDefinitions[i].Copy();
+        return result;
+    }
+    public static bool IsLite(string id){return LiteIds.Contains(id);}
+    public static string[] DefaultLiteIds(){return (string[])DefaultLiteIdList.Clone();}
+    public static string[] LiteGroups(string id)
+    {
+        LiteBinding binding;
+        return LiteBindingTable.TryGetValue(id,out binding)&&binding.Groups!=null?binding.Groups:new string[0];
+    }
+    public static bool LiteNeedsDisk(string id)
+    {
+        LiteBinding binding;
+        return LiteBindingTable.TryGetValue(id,out binding)&&binding.NeedsDisk;
+    }
+    public static MetricInfo ResolveLite(MetricInfo definition,IDictionary<string,MetricInfo> values,HardwareReading devices)
+    {
+        var item=definition.Copy();item.TextValue="";
+        LiteBinding binding;
+        if(!LiteBindingTable.TryGetValue(definition.Id,out binding))
+        {item.Value=null;item.Status="当前设备未提供";return item;}
+        if(binding.Special=="host")
+        {
+            item.TextValue=Environment.MachineName;item.Status="可读";return item;
+        }
+        if(binding.Special=="time")
+        {
+            item.TextValue=DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture);item.Status="可读";return item;
+        }
+        if(binding.Special=="ip")
+        {
+            string address=FirstActiveIPv4();
+            if(address.Length==0){item.Value=null;item.Status="未检测到活动 IPv4";}
+            else{item.TextValue=address;item.Status="可读";}
+            return item;
+        }
+        if(binding.Special=="unsupported")
+        {
+            item.Value=null;item.Status=LiteUnsupported;return item;
+        }
+        if(binding.LegacyId.Length!=0)
+        {
+            MetricInfo source;
+            if(values!=null&&values.TryGetValue(binding.LegacyId,out source))
+            {
+                item.Value=source.Value;
+                item.Status=string.IsNullOrEmpty(source.Status)?"当前不可读":source.Status;
+                item.Device=source.Device??"";item.DeviceId=source.DeviceId??"";
+                item.Source=string.IsNullOrEmpty(source.Source)?definition.Source:source.Source;
+            }
+            else{item.Value=null;item.Status="当前设备未提供";}
+            return item;
+        }
+        SensorReading sensor=FindLiteSensor(binding,devices);
+        if(sensor==null){item.Value=null;item.Status="当前设备未提供";return item;}
+        double? value=sensor.Value.HasValue?(double?)sensor.Value.Value:null;
+        string sensorUnit=sensor.Unit??"";
+        if(binding.MemoryToGiB)
+        {
+            if(sensorUnit=="MiB"&&value.HasValue)value/=1024.0;
+            item.Unit=sensorUnit=="MiB"||sensorUnit=="GiB"?"GiB":sensorUnit;
+        }
+        item.Value=value;
+        item.Status=string.IsNullOrEmpty(sensor.Status)?"当前不可读":sensor.Status;
+        item.Device=sensor.HardwareName??"";item.DeviceId=sensor.HardwareId??"";
+        item.Source=string.IsNullOrEmpty(sensor.Source)?definition.Source:sensor.Source;
+        return item;
+    }
+    private static SensorReading FindLiteSensor(LiteBinding binding,HardwareReading devices)
+    {
+        if(devices==null||devices.Sensors==null)return null;
+        var candidates=devices.Sensors.Where(s=>binding.Groups.Contains(s.Group,StringComparer.Ordinal)&&
+            (binding.SensorTypes.Length==0||binding.SensorTypes.Contains(s.SensorType,StringComparer.Ordinal))&&
+            !binding.Exclude.Any(x=>(s.Name??"").IndexOf(x,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
+        if(candidates.Length==0)return null;
+        SensorReading firstNamed=null;
+        foreach(string name in binding.Names)
+        {
+            foreach(var sensor in candidates)
+            {
+                bool match=binding.NameContains?(sensor.Name??"").IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0:
+                    string.Equals(sensor.Name,name,StringComparison.OrdinalIgnoreCase);
+                if(!match)continue;
+                if(sensor.Value.HasValue)return sensor;
+                if(firstNamed==null)firstNamed=sensor;
+            }
+        }
+        if(firstNamed!=null)return firstNamed;
+        if(!binding.Fallback)return null;
+        var fallback=string.IsNullOrEmpty(binding.FallbackContains)?candidates:
+            candidates.Where(s=>(s.Name??"").IndexOf(binding.FallbackContains,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+        return fallback.FirstOrDefault(s=>s.Value.HasValue)??fallback.FirstOrDefault();
+    }
+    private static string FirstActiveIPv4()
+    {
+        string fallback=null;
+        try
+        {
+            foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if(adapter.OperationalStatus!=OperationalStatus.Up||adapter.NetworkInterfaceType==NetworkInterfaceType.Loopback)continue;
+                foreach(var unicast in adapter.GetIPProperties().UnicastAddresses)
+                {
+                    if(unicast.Address.AddressFamily!=AddressFamily.InterNetwork||IPAddress.IsLoopback(unicast.Address))continue;
+                    string text=unicast.Address.ToString();
+                    if(text.StartsWith("169.254.",StringComparison.Ordinal)){if(fallback==null)fallback=text;continue;}
+                    return text;
+                }
+            }
+        }
+        catch(NetworkInformationException) { }
+        catch(PlatformNotSupportedException) { }
+        return fallback??"";
+    }
+    private static Dictionary<string,LiteBinding> BuildLiteBindings()
+    {
+        var map=new Dictionary<string,LiteBinding>(StringComparer.Ordinal);
+        map["DASH.HOST"]=new LiteBinding{Special="host"};
+        map["DASH.Time"]=new LiteBinding{Special="time"};
+        map["DASH.Uptime"]=new LiteBinding{LegacyId="system.uptime"};
+        map["DASH.IP"]=new LiteBinding{Special="ip"};
+        map["CPU.Load"]=new LiteBinding{LegacyId="cpu.usage"};
+        map["CPU.Temp"]=new LiteBinding{LegacyId="cpu.temperature",Groups=new[]{"CPU"}};
+        map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"}};
+        map["CPU.Power"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Power"},Names=new[]{"Package","CPU Package","Cores"}};
+        map["CPU.Voltage"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"Core","CPU Core","Vcore","VID"}};
+        map["CPU.Fan"]=new LiteBinding{Groups=new[]{"CPU","Motherboard","Cooler"},SensorTypes=new[]{"Fan"},Names=new[]{"CPU"},NameContains=true,Exclude=new[]{"Pump","Water","AIO"}};
+        map["CPU.Pump"]=new LiteBinding{Groups=new[]{"Motherboard","Cooler","CPU"},SensorTypes=new[]{"Fan"},Names=new[]{"Pump","Water","AIO"},NameContains=true,Fallback=false};
+        map["GPU.Load"]=new LiteBinding{LegacyId="gpu.usage",Groups=new[]{"GPU"}};
+        map["GPU.Temp"]=new LiteBinding{LegacyId="gpu.temperature",Groups=new[]{"GPU"}};
+        map["GPU.Clock"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Clock"},Names=new[]{"GPU Core","Clock"}};
+        map["GPU.Power"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Power"},Names=new[]{"GPU Package","GPU Power","Board Power","Package"}};
+        map["GPU.Fan"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Fan"},Names=new[]{"GPU Fan"}};
+        map["GPU.VRAM"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"SmallData","Data"},Names=new[]{"GPU Memory Used","D3D Dedicated Memory Used"},FallbackContains="Memory Used",Exclude=new[]{"Total","Free"},MemoryToGiB=true};
+        map["MEM.Load"]=new LiteBinding{LegacyId="memory.percent"};
+        map["FPS"]=new LiteBinding{Special="unsupported"};
+        map["MOBO.Temp"]=new LiteBinding{Groups=new[]{"Motherboard"},SensorTypes=new[]{"Temperature"},Names=new[]{"System","Motherboard","Chipset","PCH"}};
+        map["DISK.Temp"]=new LiteBinding{Groups=new[]{"Storage"},SensorTypes=new[]{"Temperature"},Names=new[]{"Temperature","Drive Temperature"}};
+        map["CASE.Fan"]=new LiteBinding{Groups=new[]{"Motherboard","Cooler"},SensorTypes=new[]{"Fan"},Names=new[]{"Chassis","Case","System","Rear"},NameContains=true,Exclude=new[]{"CPU","Pump"}};
+        map["BAT.Percent"]=new LiteBinding{LegacyId="battery.percent"};
+        map["BAT.Power"]=new LiteBinding{Groups=new[]{"Battery"},SensorTypes=new[]{"Power"}};
+        map["BAT.Voltage"]=new LiteBinding{Groups=new[]{"Battery"},SensorTypes=new[]{"Voltage"}};
+        map["BAT.Current"]=new LiteBinding{Groups=new[]{"Battery"},SensorTypes=new[]{"Current"}};
+        map["DISK.Read"]=new LiteBinding{LegacyId="pdh:disk:_Total:read",NeedsDisk=true};
+        map["DISK.Write"]=new LiteBinding{LegacyId="pdh:disk:_Total:write",NeedsDisk=true};
+        map["NET.Up"]=new LiteBinding{LegacyId="network.upload"};
+        map["NET.Down"]=new LiteBinding{LegacyId="network.download"};
+        map["DATA.DayUp"]=new LiteBinding{Special="unsupported"};
+        map["DATA.DayDown"]=new LiteBinding{Special="unsupported"};
+        return map;
+    }
+    private sealed class LiteBinding
+    {
+        public string LegacyId="",Special="",FallbackContains="";
+        public string[] Groups=new string[0],SensorTypes=new string[0],Names=new string[0],Exclude=new string[0];
+        public bool NameContains,NeedsDisk,MemoryToGiB,Fallback=true;
     }
     public static MetricInfo Unknown(string id)
     {return new MetricInfo{Id=id,Name=id,ShortName="未找到指标",Group="暂不可用",Status="设备未检测到或尚未刷新指标库"};}
@@ -154,6 +373,7 @@ internal static class MetricCatalog
     public static string Format(MetricInfo metric) { return Format(metric,new MetricStyle()); }
     public static string Format(MetricInfo metric,MetricStyle style)
     {
+        if(!string.IsNullOrEmpty(metric.TextValue))return metric.TextValue;
         if(!metric.Value.HasValue)return "—";
         double value=metric.Value.Value;string unit=metric.Unit,number;
         if(unit=="s")
@@ -175,6 +395,8 @@ internal static class MetricCatalog
     {
         number=text;unit="";
         if(string.IsNullOrEmpty(text)||text=="—")return;
+        // Clock text (HH:mm:ss) must stay one value, not split at the first colon.
+        if(text.IndexOf(':')>=0)return;
         int index=0;
         while(index<text.Length&&(char.IsDigit(text[index])||text[index]=='-'||text[index]=='−'||text[index]=='.'||text[index]==','))index++;
         if(index==0)return;
@@ -183,6 +405,10 @@ internal static class MetricCatalog
     }
     public static string Reserve(MetricInfo metric)
     {
+        if(metric.Id=="DASH.HOST")return "DESKTOP-123456";
+        if(metric.Id=="DASH.IP")return "255.255.255.255";
+        if(metric.Id=="DASH.Time")return "23:59:59";
+        if(!string.IsNullOrEmpty(metric.TextValue))return metric.TextValue;
         switch(metric.Unit){case "%":return metric.Id=="app.cpu"?"100.0%":"100%";case "°C":return "−100°C";case "B/s":return "1023.9 MiB/s";
             case "s":return "999d 23h";case "MHz":return "999.9 MHz";case "GiB":return "99999.9 GiB";case "MiB":return "99999.9 MiB";
             case "V":return "999.00 V";case "RPM":return "99999 RPM";case "FPS":return "9999 FPS";case "":return "99999999";default:return "99999.9 "+metric.Unit;}
