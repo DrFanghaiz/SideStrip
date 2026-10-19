@@ -26,6 +26,7 @@ internal static class MetricCatalog
     private static readonly MetricInfo[] LiteDefinitions=BuildLite();
     private static readonly HashSet<string> LiteIds=new HashSet<string>(LiteDefinitions.Select(m=>m.Id),StringComparer.Ordinal);
     private static readonly Dictionary<string,LiteBinding> LiteBindingTable=BuildLiteBindings();
+    private static readonly Dictionary<string,string> LiteByLegacy=BuildLiteByLegacy();
     private static readonly string[] DefaultLiteIdList={
         "CPU.Load","CPU.Temp","GPU.Load","GPU.Temp","GPU.VRAM","MEM.Load",
         "DISK.Read","DISK.Write","NET.Down","NET.Up","DASH.Uptime"
@@ -107,6 +108,21 @@ internal static class MetricCatalog
         return result;
     }
     public static bool IsLite(string id){return LiteIds.Contains(id);}
+    public static string LiteLegacyId(string id)
+    {
+        LiteBinding binding;
+        return LiteBindingTable.TryGetValue(id,out binding)?binding.LegacyId:"";
+    }
+    public static string LiteIdForLegacy(string id)
+    {
+        string lite;
+        return id!=null&&LiteByLegacy.TryGetValue(id,out lite)?lite:null;
+    }
+    public static bool LiteIsUnsupported(string id)
+    {
+        var definition=LiteDefinitions.FirstOrDefault(m=>m.Id==id);
+        return definition!=null&&definition.Status==LiteUnsupported;
+    }
     public static string[] DefaultLiteIds(){return (string[])DefaultLiteIdList.Clone();}
     public static string[] LiteGroups(string id)
     {
@@ -252,6 +268,13 @@ internal static class MetricCatalog
         map["NET.Down"]=new LiteBinding{LegacyId="network.download"};
         map["DATA.DayUp"]=new LiteBinding{Special="unsupported"};
         map["DATA.DayDown"]=new LiteBinding{Special="unsupported"};
+        return map;
+    }
+    private static Dictionary<string,string> BuildLiteByLegacy()
+    {
+        var map=new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach(var entry in LiteBindingTable)
+            if(entry.Value.LegacyId.Length!=0)map[entry.Value.LegacyId]=entry.Key;
         return map;
     }
     private sealed class LiteBinding

@@ -11,6 +11,13 @@ internal sealed class SettingsForm : Form
     private static readonly string[] Themes={"Light","Dark","System"};
     private static readonly int[] Intervals={500,1000,2000,5000};
     private static readonly string[] Everyday={"cpu.usage","cpu.temperature","gpu.usage","gpu.temperature","memory.used","network.download","network.upload"};
+    private static readonly string[] GroupOrder={"DASH","CPU","GPU","HOST","BAT","DISK","NET","DATA"};
+    private const string OtherGroup="OTHER";
+    private static readonly Dictionary<string,string> GroupTitles=new Dictionary<string,string>(StringComparer.Ordinal){
+        {"DASH","系统信息"},{"CPU","处理器"},{"GPU","显卡"},{"HOST","主机"},
+        {"BAT","电池"},{"DISK","磁盘"},{"NET","网络"},{"DATA","数据"},
+        {OtherGroup,"其他已选"}
+    };
     private readonly Action<AppSettings> apply;
     private readonly Action requestDiscovery;
     private readonly Func<AppSettings,string> previewLayout;
@@ -19,6 +26,8 @@ internal sealed class SettingsForm : Form
     private readonly List<string> selectedIds;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly HashSet<string> commonIds=new HashSet<string>(MetricCatalog.LiteItems().Select(m=>m.Id),StringComparer.Ordinal);
+    private readonly Dictionary<string,List<string>> groupRows=new Dictionary<string,List<string>>(StringComparer.Ordinal);
+    private readonly List<string> otherRows=new List<string>();
     private readonly float scale;
     private readonly Font bodyFont,smallFont,navFont,titleFont;
     private Palette colors;
@@ -40,7 +49,7 @@ internal sealed class SettingsForm : Form
     private readonly DataGridView grid=new DataGridView();
     private readonly ActionButton addEveryday=new ActionButton(),addResults=new ActionButton(),removeResults=new ActionButton(),clearFilters=new ActionButton();
     private readonly ActionButton detailToggle=new ActionButton(),resetStyle=new ActionButton(),discover=new ActionButton();
-    private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton(),addMetric=new ActionButton();
+    private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
     private readonly GlyphButton dismiss=new GlyphButton();
     private readonly NavItem[] navItems;
     private readonly ToolTip tips=new ToolTip{AutoPopDelay=20000};
@@ -49,6 +58,8 @@ internal sealed class SettingsForm : Form
     private string formError,lastMessage="",lastDefinition="";
     private bool updating,discovering,initialized;
     private int hoverRow=-1;
+    private int lastMetricRow=-1;
+    private bool redirectingSelection;
 
     public SettingsForm(Screen screen,AppSettings current,MetricInfo[] metrics,string message,
         Action<AppSettings> applySettings,Action requestDiscovery,ContextMenuStrip monitorMenu,Func<AppSettings,string> previewLayout=null)
@@ -98,11 +109,10 @@ internal sealed class SettingsForm : Form
         metricPage.Name="metricsPage";appearancePage.Name="appearancePage";collectionPage.Name="collectionPage";
         appearancePage.Visible=collectionPage.Visible=false;metricPage.Visible=true;
 
-        // 指标页: page heading, one add entry, the selected-only table, summary and optional details.
+        // 指标页: all LiteMonitor catalogue rows, grouped headers, summary and optional details.
+        BuildGroupRows();
         pageTitles[0]=LabelAt(metricPage,"横条指标",24,24,320,32,titleFont);pageTitles[0].Name="metricsTitle";
-        pageDescs[0]=LabelAt(metricPage,"只显示横条上已选的指标；取消勾选即移除，简称、精度和顺序都在行内完成。",24,56,512,16,smallFont);
-        ButtonAt(metricPage,addMetric,"addMetric","添加指标",0,24,96);addMetric.AccessibleDescription="打开指标目录，勾选要加入横条的项目。";
-        addMetric.Click+=delegate{OpenAddMetrics();};
+        pageDescs[0]=LabelAt(metricPage,"按 LiteMonitor 分类列出全部可选指标；勾选即加入横条，简称、精度和顺序在行内完成。",24,56,512,16,smallFont);
         metricPage.Controls.Add(gridHost);gridHost.Name="metricGridHost";
         ConfigureGrid();gridHost.Controls.Add(grid);
         emptyState.Name="emptyState";emptyState.Font=bodyFont;emptyState.TextAlign=ContentAlignment.MiddleCenter;emptyState.Dock=DockStyle.Fill;
@@ -172,11 +182,11 @@ internal sealed class SettingsForm : Form
         SegmentAt(legacy,scope,"metricScope","指标范围",0,40,320,32);
         ButtonAt(legacy,addEveryday,"addEveryday","添加常用 7 项",0,80,160);
         addEveryday.AccessibleDescription="追加 CPU、CPU 温度、GPU、GPU 温度、内存、下载和上传；保留现有指标。";
-        addEveryday.Click+=delegate{if(!FinishEdit())return;foreach(string id in Everyday)if(!selectedIds.Contains(id))selectedIds.Add(id);ShowSelected();Changed();};
+        addEveryday.Click+=delegate{if(!FinishEdit())return;foreach(string id in Everyday)if(!selectedIds.Contains(id))selectedIds.Add(id);NormalizeSelectedOrder();ShowSelected();Changed();};
         ButtonAt(legacy,addResults,"addResults","勾选结果",0,120,160);
         ButtonAt(legacy,removeResults,"removeResults","取消勾选",0,160,160);
-        addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);RebuildGrid();Changed();};
-        removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);RebuildGrid();Changed();};
+        addResults.Click+=delegate{if(!FinishEdit())return;foreach(var metric in Filtered())if(!selectedIds.Contains(metric.Id))selectedIds.Add(metric.Id);NormalizeSelectedOrder();RebuildGrid();Changed();};
+        removeResults.Click+=delegate{if(!FinishEdit())return;var ids=new HashSet<string>(Filtered().Select(m=>m.Id),StringComparer.Ordinal);selectedIds.RemoveAll(ids.Contains);NormalizeSelectedOrder();RebuildGrid();Changed();};
         searchFrame.SetBounds(P(0),P(200),P(264),P(32));legacy.Controls.Add(searchFrame);
         searchFrame.Paint+=delegate(object sender,PaintEventArgs e){
             if(colors==null)return;
@@ -234,6 +244,158 @@ internal sealed class SettingsForm : Form
     private void ReadOnlyAt(Control parent,TextBox box,string name,string accessible,int x,int y,int width,int height)
     {box.Name=name;box.AccessibleName=accessible;box.Font=smallFont;box.Multiline=true;box.ReadOnly=true;box.BorderStyle=BorderStyle.None;box.ScrollBars=ScrollBars.Vertical;box.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(box);}
 
+    private void BuildGroupRows()
+    {
+        groupRows.Clear();
+        foreach(string group in GroupOrder)groupRows[group]=new List<string>();
+        foreach(var item in MetricCatalog.LiteItems())
+        {
+            List<string> rows;
+            if(groupRows.TryGetValue(item.Group,out rows))rows.Add(item.Id);
+        }
+    }
+    private bool IsGroupedView
+    {get{return scope.SelectedIndex==0&&search.Text.Trim().Length==0&&SelectedKey(groupFilter).Length==0&&SelectedKey(deviceFilter).Length==0;}}
+    private static bool IsGroupRow(DataGridViewRow row){return row!=null&&row.Tag is GroupHeaderInfo;}
+    private bool IsGroupRow(int index){return index>=0&&index<grid.Rows.Count&&IsGroupRow(grid.Rows[index]);}
+    private string ActiveIdForLite(string liteId)
+    {
+        if(string.IsNullOrEmpty(liteId))return null;
+        if(selectedIds.Contains(liteId))return liteId;
+        string alias=MetricCatalog.LiteLegacyId(liteId);
+        return alias.Length!=0&&selectedIds.Contains(alias)?alias:liteId;
+    }
+    private bool IsLiteChecked(string liteId)
+    {
+        if(MetricCatalog.LiteIsUnsupported(liteId))return false;
+        if(selectedIds.Contains(liteId))return true;
+        string alias=MetricCatalog.LiteLegacyId(liteId);
+        return alias.Length!=0&&selectedIds.Contains(alias);
+    }
+    // Older settings can contain ids that are not part of the fixed Lite catalogue
+    // (memory.used, raw lhm: sensors, removed metrics). They stay fully manageable
+    // in a trailing "other" group instead of becoming invisible in the grouped view.
+    private void RefreshOtherRows()
+    {
+        var represented=new HashSet<string>(StringComparer.Ordinal);
+        foreach(string group in GroupOrder)
+        {
+            List<string> rows;
+            if(!groupRows.TryGetValue(group,out rows))continue;
+            foreach(string id in rows)
+            {
+                represented.Add(id);
+                string alias=MetricCatalog.LiteLegacyId(id);
+                if(alias.Length!=0)represented.Add(alias);
+            }
+        }
+        var order=new List<string>();
+        foreach(string id in otherRows)
+            if(selectedIds.Contains(id)&&!represented.Contains(id))order.Add(id);
+        foreach(string id in selectedIds)
+            if(!represented.Contains(id)&&!order.Contains(id))order.Add(id);
+        otherRows.Clear();otherRows.AddRange(order);
+    }
+    private void NormalizeSelectedOrder()
+    {
+        var order=new List<string>();
+        var represented=new HashSet<string>(StringComparer.Ordinal);
+        foreach(string group in GroupOrder)
+        {
+            List<string> rows;
+            if(!groupRows.TryGetValue(group,out rows))continue;
+            foreach(string liteId in rows)
+            {
+                represented.Add(liteId);
+                string alias=MetricCatalog.LiteLegacyId(liteId);
+                if(alias.Length!=0)represented.Add(alias);
+                if(MetricCatalog.LiteIsUnsupported(liteId))continue;
+                if(selectedIds.Contains(liteId))order.Add(liteId);
+                else if(alias.Length!=0&&selectedIds.Contains(alias))order.Add(alias);
+            }
+        }
+        RefreshOtherRows();
+        foreach(string id in otherRows)
+        {
+            represented.Add(id);
+            if(selectedIds.Contains(id))order.Add(id);
+        }
+        foreach(string id in selectedIds.ToArray())
+            if(!represented.Contains(id)&&!order.Contains(id))order.Add(id);
+        selectedIds.Clear();selectedIds.AddRange(order);
+    }
+    private bool GroupPosition(string id,out int index,out int count)
+    {
+        index=-1;count=0;
+        if(string.IsNullOrEmpty(id))return false;
+        foreach(string group in GroupOrder)
+        {
+            List<string> rows;
+            if(!groupRows.TryGetValue(group,out rows))continue;
+            int found=rows.IndexOf(id);
+            if(found<0)continue;
+            index=found;count=rows.Count;return true;
+        }
+        int other=otherRows.IndexOf(id);
+        if(other>=0){index=other;count=otherRows.Count;return true;}
+        return false;
+    }
+    private string GroupText(string group,int count)
+    {
+        string title;
+        return GroupTitles.TryGetValue(group,out title)?group+" · "+title+" · "+count+" 项":group+" · "+count+" 项";
+    }
+    private int NextMetricRow(int from,int direction)
+    {
+        for(int index=from+direction;index>=0&&index<grid.Rows.Count;index+=direction)
+            if(!IsGroupRow(index))return index;
+        return -1;
+    }
+    private void EnsureMetricSelection()
+    {
+        if(updating||redirectingSelection||grid.CurrentCell==null)return;
+        int from=grid.CurrentCell.RowIndex;
+        if(!IsGroupRow(from)){lastMetricRow=from;return;}
+        if(!IsHandleCreated)return;
+        redirectingSelection=true;
+        try
+        {
+            BeginInvoke((Action)delegate
+            {
+                try
+                {
+                    if(IsDisposed||updating||grid.CurrentCell==null)return;
+                    int current=grid.CurrentCell.RowIndex;
+                    if(!IsGroupRow(current))return;
+                    int direction=lastMetricRow>=0&&current>lastMetricRow?1:-1;
+                    int target=NextMetricRow(current,direction);
+                    if(target<0)target=NextMetricRow(current,-direction);
+                    if(target>=0){grid.CurrentCell=grid.Rows[target].Cells["metric"];lastMetricRow=target;}
+                }
+                finally{redirectingSelection=false;}
+            });
+        }
+        catch(InvalidOperationException){redirectingSelection=false;}
+    }
+    private int FirstMetricRow()
+    {
+        for(int index=0;index<grid.Rows.Count;index++)if(!IsGroupRow(index))return index;
+        return -1;
+    }
+    private DataGridViewRow RowForMetricId(string id)
+    {
+        if(string.IsNullOrEmpty(id))return null;
+        foreach(DataGridViewRow row in grid.Rows)
+        {
+            if(IsGroupRow(row))continue;
+            string tag=row.Tag as string;
+            if(tag==null)continue;
+            if(tag==id)return row;
+            if(MetricCatalog.IsLite(tag)&&ActiveIdForLite(tag)==id)return row;
+        }
+        return null;
+    }
+
     private void Arrange()
     {
         if(!initialized)return;
@@ -265,7 +427,6 @@ internal sealed class SettingsForm : Form
             pageTitles[i].SetBounds(m,P(24),titleWidth,P(32));
             pageDescs[i].SetBounds(m,P(56),inner,P(16));
         }
-        addMetric.SetBounds(pageW-m-P(96)-P(36),P(24),P(96),P(32));
         dismiss.SetBounds(ClientSize.Width-P(48),P(16),P(24),P(24));dismiss.BringToFront();
 
         int summaryH=P(56),detailH=P(128);
@@ -307,12 +468,28 @@ internal sealed class SettingsForm : Form
         discover.SetBounds(m,P(328),P(176),P(32));
         discoveryStatus.SetBounds(P(208),P(328),Math.Max(P(64),pageW-P(232)),P(32));
         collectionNote.SetBounds(m,P(384),inner,P(16));
+        UpdateGridColumnWidth();
         ThemeGridScrollbars();
     }
     private void ThemeGridScrollbars()
     {
         if(!initialized||colors==null)return;
         Ui.ThemeScrollbars(grid,colors.Dark);
+    }
+    // The metric column is the elastic one: keep all seven columns visible on the
+    // 1200px/144% secondary display, where the fixed 48/96/80/96/40/40 columns
+    // plus the native vertical scrollbar would otherwise clip the last buttons.
+    private void UpdateGridColumnWidth()
+    {
+        if(!initialized||IsDisposed||grid.IsDisposed)return;
+        var column=grid.Columns["metric"];if(column==null)return;
+        int fixedWidth=P(48)+P(96)+P(80)+P(96)+P(40)+P(40);
+        int rowsHeight=grid.ColumnHeadersHeight;
+        foreach(DataGridViewRow row in grid.Rows)rowsHeight+=row.Height;
+        int scrollbar=rowsHeight>grid.ClientSize.Height?SystemInformation.VerticalScrollBarWidth:0;
+        int available=grid.ClientSize.Width-scrollbar;
+        if(available<=0)return;
+        column.Width=Math.Max(P(120),available-fixedWidth);
     }
 
     private void ConfigureGrid()
@@ -327,7 +504,7 @@ internal sealed class SettingsForm : Form
         grid.ColumnHeadersDefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
         grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="enabled",HeaderText="显示",Width=P(48),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["enabled"].HeaderCell.Style.Alignment=DataGridViewContentAlignment.MiddleCenter;
-        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="metric",HeaderText="指标 / 设备",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(140),SortMode=DataGridViewColumnSortMode.NotSortable});
+        grid.Columns.Add(new DataGridViewTextBoxColumn{Name="metric",HeaderText="指标 / 设备",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.None,Width=P(148),MinimumWidth=P(120),SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns["metric"].DefaultCellStyle.WrapMode=DataGridViewTriState.True;
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="label",HeaderText="横条简称",Width=P(96),MaxInputLength=24,SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.Columns.Add(new DataGridViewTextBoxColumn{Name="precision",HeaderText="精度",Width=P(80),ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
@@ -336,11 +513,15 @@ internal sealed class SettingsForm : Form
         foreach(string name in new[]{"up","down"})grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=name=="up"?"排序":"",Text=name=="up"?"上移":"下移",UseColumnTextForButtonValue=true,Width=P(40),FlatStyle=FlatStyle.Flat,SortMode=DataGridViewColumnSortMode.NotSortable});
         grid.CurrentCellDirtyStateChanged+=delegate{if(grid.IsCurrentCellDirty&&(grid.CurrentCell is DataGridViewCheckBoxCell||grid.CurrentCell is DataGridViewComboBoxCell))grid.CommitEdit(DataGridViewDataErrorContexts.Commit);else{formError=null;UpdateStatus();}};
         grid.CellValueChanged+=GridValueChanged;
-        grid.CellValidating+=delegate(object sender,DataGridViewCellValidatingEventArgs e){if(e.RowIndex<0||grid.Columns[e.ColumnIndex].Name!="label")return;string label=Convert.ToString(e.FormattedValue);if(label.Length>24||label.Any(char.IsControl)){e.Cancel=true;ShowError("简称最多 24 个字符，不能包含换行或控制字符。");}};
-        grid.CellContentClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex<0)return;string name=grid.Columns[e.ColumnIndex].Name;if(name=="up"||name=="down")MoveMetric((string)grid.Rows[e.RowIndex].Tag,name=="up"?-1:1);};
-        grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex>=0&&grid.Columns[e.ColumnIndex].Name=="precision")OpenPrecision(e.RowIndex);};
+        grid.CellValidating+=delegate(object sender,DataGridViewCellValidatingEventArgs e){if(e.RowIndex<0||IsGroupRow(e.RowIndex)||grid.Columns[e.ColumnIndex].Name!="label")return;string label=Convert.ToString(e.FormattedValue);if(label.Length>24||label.Any(char.IsControl)){e.Cancel=true;ShowError("简称最多 24 个字符，不能包含换行或控制字符。");}};
+        grid.CellBeginEdit+=delegate(object sender,DataGridViewCellCancelEventArgs e){if(IsGroupRow(e.RowIndex)){e.Cancel=true;return;}string id=grid.Rows[e.RowIndex].Tag as string;if(MetricCatalog.LiteIsUnsupported(id)&&grid.Columns[e.ColumnIndex].Name=="label")e.Cancel=true;};
+        grid.CellContentClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex<0||IsGroupRow(e.RowIndex))return;string name=grid.Columns[e.ColumnIndex].Name;if(name=="up"||name=="down")MoveMetric(grid.Rows[e.RowIndex].Tag as string,name=="up"?-1:1);};
+        grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){if(e.RowIndex>=0&&!IsGroupRow(e.RowIndex)&&grid.Columns[e.ColumnIndex].Name=="precision")OpenPrecision(e.RowIndex);};
         grid.SelectionChanged+=delegate{if(!updating)UpdateDetail();};
+        grid.CurrentCellChanged+=delegate{if(!updating){EnsureMetricSelection();UpdateDetail();}};
+        grid.SizeChanged+=delegate{if(initialized)UpdateGridColumnWidth();};
         grid.CellPainting+=PaintCell;
+        grid.RowPostPaint+=PaintGroupRow;
         grid.CellMouseEnter+=delegate(object sender,DataGridViewCellEventArgs e){SetHoverRow(e.RowIndex);};
         grid.MouseLeave+=delegate{SetHoverRow(-1);};
         grid.EditingControlShowing+=delegate(object sender,DataGridViewEditingControlShowingEventArgs e){e.Control.BackColor=colors.Surface;e.Control.ForeColor=colors.Ink;e.Control.Font=bodyFont;};
@@ -357,40 +538,63 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(e.Graphics,"排序",smallFont,e.CellBounds,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
             e.Handled=true;return;
         }
+        if(IsGroupRow(e.RowIndex))
+        {
+            e.Handled=true;return;
+        }
+        var row=grid.Rows[e.RowIndex];string liteId=row.Tag as string;
+        bool unsupported=MetricCatalog.LiteIsUnsupported(liteId);
+        if(unsupported&&column=="value")
+        {
+            e.PaintBackground(e.ClipBounds,true);e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);
+            TextRenderer.DrawText(e.Graphics,"—",bodyFont,e.CellBounds,colors.Muted,
+                TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.Right);
+            e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;return;
+        }
         if(column!="up"&&column!="down"&&column!="precision"&&column!="metric"&&column!="label"&&column!="enabled")return;
         e.PaintBackground(e.ClipBounds,true);e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);
-        var bounds=e.CellBounds;var row=grid.Rows[e.RowIndex];
+        var bounds=e.CellBounds;
+        string activeId=MetricCatalog.IsLite(liteId)?ActiveIdForLite(liteId):liteId;
         if(column=="enabled")
         {
-            bool on=Convert.ToBoolean(e.Value??false);
+            bool on=!unsupported&&Convert.ToBoolean(e.Value??false);
             int size=P(16);
             var box=new Rectangle(bounds.X+(bounds.Width-size)/2,bounds.Y+(bounds.Height-size)/2,size,size);
-            Ui.Check(e.Graphics,box,on,colors.Surface,colors.Action,colors.Line,colors.Muted,scale);
+            Ui.Check(e.Graphics,box,on,colors.Surface,unsupported?colors.Muted:colors.Action,unsupported?colors.Muted:colors.Line,colors.Muted,scale);
             e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;return;
         }
         if(column=="up"||column=="down")
         {
-            int order=selectedIds.IndexOf((string)row.Tag);bool enabled=column=="up"?order>0:order>=0&&order<selectedIds.Count-1;
+            int groupIndex,groupCount;bool grouped=GroupPosition(liteId,out groupIndex,out groupCount);
+            int order=selectedIds.IndexOf(activeId);
+            bool enabled=!unsupported&&(grouped?(column=="up"?groupIndex>0:groupIndex<groupCount-1):
+                (column=="up"?order>0:order>=0&&order<selectedIds.Count-1));
             Ui.Icon(e.Graphics,column,enabled?colors.Ink:colors.Muted,bounds.X+(bounds.Width-P(18))/2,bounds.Y+(bounds.Height-P(18))/2,P(18));
         }
         else if(column=="precision")
         {
-            int value=Convert.ToInt32(e.Value);bool duration=Find((string)row.Tag).Unit=="s";
-            string text=duration?"时分秒":value<0?"自动":value==0?"整数":value+" 位";
-            TextRenderer.DrawText(e.Graphics,text,bodyFont,new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(8)-P(24),bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
-            if(!duration)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(24),bounds.Y+(bounds.Height-P(16))/2,P(16));
+            int value=Convert.ToInt32(e.Value);bool duration=Find(activeId).Unit=="s";
+            string text=unsupported?"—":duration?"时分秒":value<0?"自动":value==0?"整数":value+" 位";
+            TextRenderer.DrawText(e.Graphics,text,bodyFont,new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(8)-P(24),bounds.Height),unsupported?colors.Muted:colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
+            if(!duration&&!unsupported)Ui.Icon(e.Graphics,"down",colors.Muted,bounds.Right-P(24),bounds.Y+(bounds.Height-P(16))/2,P(16));
         }
         else if(column=="metric")
         {
             string[] lines=Convert.ToString(e.Value).Split('\n');
             int left=bounds.X+P(8),width=bounds.Width-P(16);
+            Color titleColor=unsupported?colors.Muted:colors.Ink;
             if(lines.Length>1)
             {
                 var title=new Rectangle(left,bounds.Y,width,P(24));
-                TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,title,colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,title,titleColor,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
                 TextRenderer.DrawText(e.Graphics,lines[1],smallFont,new Rectangle(left,bounds.Y+P(24),width,P(16)),colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             }
-            else TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,new Rectangle(left,bounds.Y,width,bounds.Height),colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            else TextRenderer.DrawText(e.Graphics,lines[0],bodyFont,new Rectangle(left,bounds.Y,width,bounds.Height),titleColor,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        }
+        else if(column=="label"&&unsupported)
+        {
+            TextRenderer.DrawText(e.Graphics,Convert.ToString(e.Value),bodyFont,new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(16),bounds.Height),colors.Muted,
+                TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         }
         else
         {
@@ -400,6 +604,20 @@ internal sealed class SettingsForm : Form
                 using(var pen=new Pen(colors.Line))e.Graphics.DrawLine(pen,bounds.Left+P(8),bounds.Bottom-P(8),bounds.Right-P(8),bounds.Bottom-P(8));
         }
         e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;
+    }
+
+    private void PaintGroupRow(object sender,DataGridViewRowPostPaintEventArgs e)
+    {
+        if(colors==null||e.RowIndex<0||e.RowIndex>=grid.Rows.Count)return;
+        var row=grid.Rows[e.RowIndex];
+        var header=row.Tag as GroupHeaderInfo;
+        if(header==null)return;
+        var bounds=new Rectangle(0,e.RowBounds.Y,e.RowBounds.Width,e.RowBounds.Height);
+        using(var brush=new SolidBrush(colors.Hover))e.Graphics.FillRectangle(brush,bounds);
+        Color color=header.Group==OtherGroup?colors.Muted:colors.Ink;
+        TextRenderer.DrawText(e.Graphics,GroupText(header.Group,header.Count),bodyFont,
+            new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(16),bounds.Height),color,
+            TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
     }
 
     private void SetHoverRow(int index)
@@ -412,11 +630,22 @@ internal sealed class SettingsForm : Form
     {
         if(colors==null||index<0||index>=grid.Rows.Count)return;
         var row=grid.Rows[index];
+        if(IsGroupRow(row)){row.DefaultCellStyle.BackColor=colors.Hover;return;}
         row.DefaultCellStyle.BackColor=index==hoverRow&&!row.Selected?Ui.Blend(colors.Surface,colors.Hover,0.7f):Color.Empty;
     }
     private static void SelectChoice(ThemedComboBox box,string key)
     {for(int i=0;i<box.Items.Count;i++)if(((Choice)box.Items[i]).Key==key){box.SelectedIndex=i;return;}}
-    private string CurrentId{get{return grid.CurrentRow==null?null:(string)grid.CurrentRow.Tag;}}
+    private string CurrentId
+    {
+        get
+        {
+            var cell=grid.CurrentCell;
+            var row=cell==null?null:cell.OwningRow;
+            if(row==null||IsGroupRow(row))return null;
+            string lite=row.Tag as string;
+            return lite==null?null:ActiveIdForLite(lite);
+        }
+    }
     private string SelectedKey(ThemedComboBox box){return box.SelectedItem==null?"":((Choice)box.SelectedItem).Key;}
     private string ThemeChoice{get{return Themes[themeChoice.SelectedIndex];}}
     private string AccentChoice{get{return accentChoice.SelectedIndex==1?"Claude":"Apple";}}
@@ -433,80 +662,210 @@ internal sealed class SettingsForm : Form
     {
         if(!initialized||updating||!FinishEdit())return;
         string selected=CurrentId;int oldIndex=grid.CurrentRow==null?0:grid.CurrentRow.Index;
-        int top=grid.FirstDisplayedScrollingRowIndex;var items=Filtered().ToArray();
-        updating=true;grid.SuspendLayout();grid.Rows.Clear();hoverRow=-1;
-        foreach(var metric in items){int index=grid.Rows.Add();grid.Rows[index].Tag=metric.Id;SyncRow(grid.Rows[index],true);}
+        int top=grid.FirstDisplayedScrollingRowIndex;
+        string topGroup=null,topId=null;
+        if(top>=0&&top<grid.Rows.Count)
+        {
+            var topRow=grid.Rows[top];
+            var topHeader=topRow.Tag as GroupHeaderInfo;
+            if(topHeader!=null)topGroup=topHeader.Group;else topId=topRow.Tag as string;
+        }
+        bool grouped=IsGroupedView;
+        var items=Filtered().ToArray();
+        updating=true;grid.SuspendLayout();grid.Rows.Clear();hoverRow=-1;lastMetricRow=-1;
+        if(grouped)
+        {
+            RefreshOtherRows();
+            foreach(string group in GroupOrder)
+            {
+                List<string> rows;
+                if(!groupRows.TryGetValue(group,out rows)||rows.Count==0)continue;
+                AddGroupHeader(group,rows.Count);
+                foreach(string id in rows)AddMetricRow(id);
+            }
+            if(otherRows.Count!=0)
+            {
+                AddGroupHeader(OtherGroup,otherRows.Count);
+                foreach(string id in otherRows)AddMetricRow(id);
+            }
+        }
+        else
+        {
+            foreach(var metric in items)AddMetricRow(metric.Id);
+        }
         if(grid.Rows.Count!=0)
         {
-            var chosen=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>(string)r.Tag==selected)??grid.Rows[Math.Min(oldIndex,grid.Rows.Count-1)];
-            grid.CurrentCell=chosen.Cells["metric"];if(top>=0)grid.FirstDisplayedScrollingRowIndex=Math.Min(top,grid.Rows.Count-1);
+            var chosen=RowForMetricId(selected);
+            if(chosen==null)
+            {
+                int candidate=oldIndex;
+                if(candidate<0||candidate>=grid.Rows.Count||IsGroupRow(candidate))
+                {
+                    int next=NextMetricRow(Math.Min(candidate,grid.Rows.Count-1),1);
+                    candidate=next>=0?next:FirstMetricRow();
+                }
+                if(candidate>=0&&candidate<grid.Rows.Count&&!IsGroupRow(candidate))chosen=grid.Rows[candidate];
+            }
+            if(chosen==null)chosen=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>!IsGroupRow(r));
+            if(chosen!=null)
+            {
+                grid.CurrentCell=chosen.Cells["metric"];lastMetricRow=chosen.Index;
+            }
+            int restored=-1;
+            if(topGroup!=null)
+                foreach(DataGridViewRow row in grid.Rows)
+                {
+                    var header=row.Tag as GroupHeaderInfo;
+                    if(header!=null&&header.Group==topGroup){restored=row.Index;break;}
+                }
+            else if(topId!=null)
+            {
+                var row=RowForMetricId(topId);
+                if(row!=null)restored=row.Index;
+            }
+            if(restored<0&&top>=0)restored=Math.Min(top,grid.Rows.Count-1);
+            if(restored>=0)grid.FirstDisplayedScrollingRowIndex=restored;
         }
         grid.ResumeLayout();updating=false;
-        emptyState.Visible=items.Length==0;
+        UpdateGridColumnWidth();
+        emptyState.Visible=!grouped&&items.Length==0;
         emptyState.Text=items.Length==0&&selectedIds.Count==0
-            ?"还没有显示指标\n点击右上角“添加指标”选择要显示的内容。"
+            ?"还没有显示指标\n勾选指标目录中的项目即可加入横条。"
             :"没有匹配的指标\n调整筛选条件后再试。";
         if(emptyState.Visible)emptyState.BringToFront();
         addResults.Enabled=items.Any(m=>!selectedIds.Contains(m.Id));removeResults.Enabled=items.Any(m=>selectedIds.Contains(m.Id));
         bool filtered=scope.SelectedIndex!=0||search.Text.Length!=0||SelectedKey(groupFilter).Length!=0||SelectedKey(deviceFilter).Length!=0;
-        resultCount.Text=(filtered?"已显示 "+selectedIds.Count+" 项 · 当前列表 "+items.Length+" 项":"已显示 "+selectedIds.Count+" 项 · 行内编辑简称和精度")+" · Alt+↑/↓ 排序";
+        if(grouped)
+        {
+            int catalogueCount=0;foreach(string group in GroupOrder){List<string> rows;if(groupRows.TryGetValue(group,out rows))catalogueCount+=rows.Count;}
+            resultCount.Text=catalogueCount+" 项目录 · 已勾选 "+selectedIds.Count+" 项"+
+                (otherRows.Count==0?"":" · 另有 "+otherRows.Count+" 项旧配置")+" · 行内编辑简称和精度 · Alt+↑/↓ 排序";
+        }
+        else
+            resultCount.Text=(filtered?"已显示 "+selectedIds.Count+" 项 · 当前列表 "+items.Length+" 项":"已显示 "+selectedIds.Count+" 项 · 行内编辑简称和精度")+" · Alt+↑/↓ 排序";
         ThemeGridScrollbars();
         UpdateDetail();
     }
+    private void AddGroupHeader(string group,int count)
+    {
+        int index=grid.Rows.Add();var row=grid.Rows[index];
+        row.Tag=new GroupHeaderInfo(group,count);row.Height=P(32);row.ReadOnly=true;
+        row.DefaultCellStyle.BackColor=colors.Hover;row.DefaultCellStyle.SelectionBackColor=colors.Hover;
+        row.DefaultCellStyle.ForeColor=colors.Ink;row.DefaultCellStyle.SelectionForeColor=colors.Ink;
+        foreach(DataGridViewCell cell in row.Cells)cell.ReadOnly=true;
+    }
+    private void AddMetricRow(string id)
+    {
+        int index=grid.Rows.Add();var row=grid.Rows[index];row.Tag=id;row.Height=P(40);SyncRow(row,true);
+    }
     private void SyncRow(DataGridViewRow row,bool styles)
     {
-        string id=(string)row.Tag;var item=Find(id);var style=draft.StyleFor(id);
+        string id=row.Tag as string;if(id==null)return;
+        string active=MetricCatalog.IsLite(id)?ActiveIdForLite(id):id;
+        bool unsupported=MetricCatalog.LiteIsUnsupported(id);
+        bool isLite=MetricCatalog.IsLite(id);
+        var item=Find(id);var live=Find(active);var style=draft.StyleFor(active);
         string name=id.StartsWith("lhm:",StringComparison.Ordinal)?item.ShortName+(item.Unit.Length==0?"":" · "+item.Unit):item.Name.Replace("（所选显卡）","").Replace("活动 Ethernet/Wi-Fi ","");
-        string title=name+(item.Device.Length==0?"":"\n"+item.Device);
+        string title=unsupported?name+"\n当前版本未接入":name+(item.Device.Length==0?"":"\n"+item.Device);
         if(Convert.ToString(row.Cells["metric"].Value)!=title)row.Cells["metric"].Value=title;
-        string value=MetricCatalog.Format(item,style);
+        string value=unsupported?"—":MetricCatalog.Format(live,style);
         if(Convert.ToString(row.Cells["value"].Value)!=value)row.Cells["value"].Value=value;
         row.Cells["metric"].ToolTipText=item.Name+"\n"+item.Device+"\n"+MetricCatalog.SourceOf(item)+"\n"+item.Status;
-        row.Cells["value"].ToolTipText=item.Status;
+        row.Cells["value"].ToolTipText=unsupported?"当前版本未接入；保留行但不读取数值。":item.Status;
         if(styles)
         {
-            row.Cells["enabled"].Value=selectedIds.Contains(id);row.Cells["label"].Value=style.Label.Length==0?item.ShortName:style.Label;
-            row.Cells["label"].ToolTipText="直接修改；清空恢复默认："+item.ShortName;
+            bool on=isLite?IsLiteChecked(id):selectedIds.Contains(id);
+            row.Cells["enabled"].Value=on;
+            row.Cells["enabled"].ReadOnly=unsupported;
+            row.Cells["label"].Value=style.Label.Length==0?item.ShortName:style.Label;
+            row.Cells["label"].ToolTipText=unsupported?"当前版本未接入，名称不可编辑。":"直接修改；清空恢复默认："+item.ShortName;
+            row.Cells["label"].ReadOnly=unsupported;
             row.Cells["precision"].Value=style.Decimals;
-            row.Cells["precision"].ToolTipText=item.Unit=="s"?"时长固定使用时分秒格式":"只影响显示精度，保留真实单位";
+            row.Cells["precision"].ToolTipText=unsupported?"当前版本未接入。":item.Unit=="s"?"时长固定使用时分秒格式":"只影响显示精度，保留真实单位";
+            row.DefaultCellStyle.ForeColor=Color.Empty;row.DefaultCellStyle.SelectionForeColor=Color.Empty;
         }
-        int order=selectedIds.IndexOf(id);
-        row.Cells["up"].ToolTipText=order<0?"先勾选此指标，再调整顺序":"在完整横条顺序中上移一位";
-        row.Cells["down"].ToolTipText=order<0?"先勾选此指标，再调整顺序":"在完整横条顺序中下移一位";
-        row.Cells["up"].Style.ForeColor=order>0?colors.Ink:colors.Muted;
-        row.Cells["down"].Style.ForeColor=order>=0&&order<selectedIds.Count-1?colors.Ink:colors.Muted;
+        int groupIndex,groupCount;bool grouped=GroupPosition(id,out groupIndex,out groupCount);
+        int order=selectedIds.IndexOf(active);
+        row.Cells["up"].ToolTipText=unsupported?"当前版本未接入。":grouped?(groupIndex>0?"在分组内上移一位":"已在分组首行"):order<0?"先勾选此指标，再调整顺序":"在完整横条顺序中上移一位";
+        row.Cells["down"].ToolTipText=unsupported?"当前版本未接入。":grouped?(groupIndex<groupCount-1?"在分组内下移一位":"已在分组末行"):order<0?"先勾选此指标，再调整顺序":"在完整横条顺序中下移一位";
+        bool canUp=!unsupported&&(grouped?groupIndex>0:order>0);
+        bool canDown=!unsupported&&(grouped?groupIndex<groupCount-1:order>=0&&order<selectedIds.Count-1);
+        row.Cells["up"].Style.ForeColor=canUp?colors.Ink:colors.Muted;
+        row.Cells["down"].Style.ForeColor=canDown?colors.Ink:colors.Muted;
     }
     private void GridValueChanged(object sender,DataGridViewCellEventArgs e)
     {
         if(updating||e.RowIndex<0||e.ColumnIndex<0)return;
-        var row=grid.Rows[e.RowIndex];string id=(string)row.Tag;if(id==null)return;
+        var row=grid.Rows[e.RowIndex];if(IsGroupRow(row))return;
+        string id=row.Tag as string;if(id==null)return;
         string column=grid.Columns[e.ColumnIndex].Name;
         if(column=="enabled")
         {
+            if(MetricCatalog.LiteIsUnsupported(id))
+            {
+                updating=true;row.Cells[column].Value=false;updating=false;return;
+            }
             bool enabled=Convert.ToBoolean(row.Cells[column].Value);
-            if(enabled){if(!selectedIds.Contains(id))selectedIds.Add(id);}else selectedIds.Remove(id);
+            if(MetricCatalog.IsLite(id))
+            {
+                string alias=MetricCatalog.LiteLegacyId(id);
+                if(enabled){if(!selectedIds.Contains(id))selectedIds.Add(id);}
+                else{selectedIds.Remove(id);if(alias.Length!=0)selectedIds.Remove(alias);}
+            }
+            else if(enabled){if(!selectedIds.Contains(id))selectedIds.Add(id);}
+            else selectedIds.Remove(id);
+            NormalizeSelectedOrder();
             BeginInvoke((Action)delegate{if(!IsDisposed){RebuildGrid();Changed();}});
         }
         else if(column=="label"||column=="precision")
         {
-            var style=draft.StyleFor(id).Copy();
+            if(MetricCatalog.LiteIsUnsupported(id))return;
+            string active=MetricCatalog.IsLite(id)?ActiveIdForLite(id):id;
+            var style=draft.StyleFor(active).Copy();
             if(column=="label"){style.Label=Convert.ToString(row.Cells[column].Value).Trim();if(style.Label==Find(id).ShortName)style.Label="";}
             else style.Decimals=Convert.ToInt32(row.Cells[column].Value);
-            if(style.Label.Length==0&&style.Decimals==-1)draft.MetricStyles.Remove(id);else draft.MetricStyles[id]=style;
+            if(style.Label.Length==0&&style.Decimals==-1)draft.MetricStyles.Remove(active);else draft.MetricStyles[active]=style;
             updating=true;SyncRow(row,false);updating=false;Changed();UpdateDetail();
         }
     }
     private void MoveMetric(string id,int direction)
     {
-        if(id==null||!FinishEdit())return;int index=selectedIds.IndexOf(id),next=index+direction;
-        if(index<0||next<0||next>=selectedIds.Count)return;
-        selectedIds.RemoveAt(index);selectedIds.Insert(next,id);RebuildGrid();
-        var row=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>(string)r.Tag==id);if(row!=null)grid.CurrentCell=row.Cells["metric"];
+        if(id==null||!FinishEdit())return;
+        string lite=id;
+        if(!MetricCatalog.IsLite(lite))
+        {
+            string mapped=MetricCatalog.LiteIdForLegacy(lite);
+            if(mapped!=null)lite=mapped;
+        }
+        List<string> target=null;
+        foreach(string group in GroupOrder)
+        {
+            List<string> rows;if(!groupRows.TryGetValue(group,out rows))continue;
+            if(rows.Contains(lite)){target=rows;break;}
+        }
+        if(target==null&&otherRows.Contains(id))target=otherRows;
+        if(target!=null)
+        {
+            int index=target.IndexOf(lite);if(index<0)index=target.IndexOf(id);
+            int next=index+direction;
+            if(index<0||next<0||next>=target.Count)return;
+            string swap=target[index];target[index]=target[next];target[next]=swap;
+            NormalizeSelectedOrder();RebuildGrid();
+            var row=RowForMetricId(lite);if(row!=null)grid.CurrentCell=row.Cells["metric"];
+            Changed();return;
+        }
+        int order=selectedIds.IndexOf(id),moved=order+direction;
+        if(order<0||moved<0||moved>=selectedIds.Count)return;
+        selectedIds.RemoveAt(order);selectedIds.Insert(moved,id);RebuildGrid();
+        var selectedRow=RowForMetricId(id);if(selectedRow!=null)grid.CurrentCell=selectedRow.Cells["metric"];
         Changed();
     }
     private void OpenPrecision(int rowIndex)
     {
-        string id=(string)grid.Rows[rowIndex].Tag;if(id==null||Find(id).Unit=="s")return;
+        if(rowIndex<0||rowIndex>=grid.Rows.Count||IsGroupRow(rowIndex))return;
+        string id=grid.Rows[rowIndex].Tag as string;if(id==null||MetricCatalog.LiteIsUnsupported(id))return;
+        string active=MetricCatalog.IsLite(id)?ActiveIdForLite(id):id;
+        if(Find(active).Unit=="s")return;
         int current=Convert.ToInt32(grid.Rows[rowIndex].Cells["precision"].Value);
         var menu=new ChoicePopup(new[]{"自动","整数","1 位小数","2 位小数"},current<0?0:current+1);
         menu.Chosen+=delegate(int choice){grid.Rows[rowIndex].Cells["precision"].Value=choice-1;grid.Focus();};
@@ -523,6 +882,7 @@ internal sealed class SettingsForm : Form
             var ids=new List<string>(dialog.ChosenIds);
             if(dialog.PresetRequested)ids.AddRange(MetricCatalog.DefaultLiteIds());
             foreach(string id in ids)if(!selectedIds.Contains(id))selectedIds.Add(id);
+            NormalizeSelectedOrder();
             if(pageChoice.SelectedIndex!=0)pageChoice.SelectedIndex=0;
             ShowSelected();Changed();
         }
@@ -547,7 +907,8 @@ internal sealed class SettingsForm : Form
         if(CurrentId==null){details.Text="选择一行查看指标详情。";return;}
         var item=Find(CurrentId);
         string text=item.Name+" · "+MetricCatalog.Format(item,draft.StyleFor(item.Id))+"\r\n设备："+(item.Device.Length==0?"系统":item.Device)+
-            "\r\n来源："+MetricCatalog.SourceOf(item)+"\r\n状态："+item.Status+"\r\nID："+item.Id;
+            "\r\n来源："+MetricCatalog.SourceOf(item)+"\r\n状态："+item.Status+
+            (MetricCatalog.LiteIsUnsupported(item.Id)?"\r\n接入：当前版本未接入；保留行，勾选框不可用。":"")+"\r\nID："+item.Id;
         if(details.Text==text)return;
         int scroll=(int)Native.SendMessage(details.Handle,0xCE,IntPtr.Zero,IntPtr.Zero);details.Text=text;
         Native.SendMessage(details.Handle,0xB6,IntPtr.Zero,new IntPtr(scroll));details.AccessibleDescription=text;
@@ -594,7 +955,7 @@ internal sealed class SettingsForm : Form
             }
             else
             {
-                updating=true;foreach(DataGridViewRow row in grid.Rows)SyncRow(row,false);updating=false;
+                updating=true;foreach(DataGridViewRow row in grid.Rows){if(IsGroupRow(row))continue;SyncRow(row,false);}updating=false;
                 UpdateDetail();
             }
         }
@@ -710,7 +1071,16 @@ internal sealed class SettingsForm : Form
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
         permission.BackColor=colors.Background;permission.ForeColor=colors.Ink;
-        hoverRow=-1;foreach(DataGridViewRow row in grid.Rows)row.DefaultCellStyle.BackColor=Color.Empty;
+        hoverRow=-1;
+        foreach(DataGridViewRow row in grid.Rows)
+        {
+            row.DefaultCellStyle.BackColor=Color.Empty;
+            if(IsGroupRow(row))
+            {
+                row.DefaultCellStyle.BackColor=colors.Hover;row.DefaultCellStyle.SelectionBackColor=colors.Hover;
+                row.DefaultCellStyle.ForeColor=colors.Ink;row.DefaultCellStyle.SelectionForeColor=colors.Ink;
+            }
+        }
         // Read-only text uses the native scrollbar; ask uxtheme for the dark variant instead of leaving a white bar in dark mode.
         foreach(var box in new[]{details,permission})Native.SetWindowTheme(box.Handle,colors.Dark?"DarkMode_Explorer":null,null);
         Ui.ThemeScrollbars(grid,colors.Dark);
@@ -730,12 +1100,21 @@ internal sealed class SettingsForm : Form
     }
     private void DragWindow(object sender,MouseEventArgs e)
     {if(e.Button!=MouseButtons.Left)return;Native.ReleaseCapture();Native.SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}
+    protected override void OnShown(EventArgs e){base.OnShown(e);UpdateGridColumnWidth();}
     protected override void WndProc(ref Message message)
     {if(message.Msg==0x1A&&colors!=null&&themeChoice.SelectedIndex==2)ApplyPalette();base.WndProc(ref message);}
     protected override void Dispose(bool disposing)
     {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();navFont.Dispose();titleFont.Dispose();}}
     private sealed class Choice
     {public readonly string Key,Caption;public Choice(string key,string caption){Key=key;Caption=caption;}public override string ToString(){return Caption;}}
+}
+
+// Tag object for a non-selectable category band inside the metric grid.
+internal sealed class GroupHeaderInfo
+{
+    public readonly string Group;
+    public readonly int Count;
+    public GroupHeaderInfo(string group,int count){Group=group;Count=count;}
 }
 
 // A keyboard-operable page item in the sidebar. The icon and text are drawn, not composed from extra controls.
