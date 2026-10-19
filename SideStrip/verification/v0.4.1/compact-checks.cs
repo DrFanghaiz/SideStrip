@@ -111,12 +111,15 @@ internal static class CompactChecks
                 });
                 Check("one_pixel_wrap_boundary_preserves_order", delegate {
                     Reset();
-                    int sum = Seven.Select(Width).Sum(), exactWidth = sum + 2 * P(8) + P(68);
+                    int sum = Seven.Select(Width).Sum(), gaps = 0;
+                    for (int i = 1; i < Seven.Length; i++) gaps += StripLayout.SameGroup(Seven[i - 1], Seven[i]) ? P(8) : P(16);
+                    int exactWidth = sum + gaps + 2 * P(8) + P(68);
                     var exact = Layout(Seven, exactWidth);
                     var narrow = Layout(Seven, exactWidth - 1);
                     Assert(exact.RowCount == 1 && narrow.RowCount == 2, "An exact first-row fit and one pixel less must differ by one row.");
                     AssertOrder(narrow, Seven);
-                    Assert(narrow.Cells.Last().Bounds.Y == P(32), "Only the last whole metric should wrap at this boundary.");
+                    int firstRow = narrow.Cells.Count(c => c.Bounds.Y == narrow.Cells[0].Bounds.Y);
+                    Assert(firstRow >= 2 && firstRow <= Seven.Length - 2, "Balanced wrapping should split the row instead of stranding one metric.");
                 });
                 Check("synthetic_worst_value_paint_fixture_and_idle_state", delegate {
                     Reset();
@@ -125,19 +128,23 @@ internal static class CompactChecks
                     var result = Layout(Seven, screenWidth);
                     Assert(result.RowCount == 1, "The worst-case fixture must retain one row.");
                     foreach (var cell in result.Cells) CheckValueBox(cell.Id, cell.Bounds.Width);
-                    typeof(MonitorBar).GetField("layout", PrivateInstance).SetValue(bar, result);
-                    bar.ClientSize = new Size(screenWidth, result.Height);
+                    var grouped = (StripLayoutResult)Invoke("CalculateLayout", Field("settings"), screen, scale);
+                    Assert(grouped.RowCount == 1, "The grouped fixture must retain one row.");
+                    typeof(MonitorBar).GetField("layout", PrivateInstance).SetValue(bar, grouped);
+                    typeof(MonitorBar).GetField("layoutGroups", PrivateInstance).SetValue(bar,
+                        typeof(MonitorBar).GetField("pendingGroups", PrivateInstance).GetValue(bar));
+                    bar.ClientSize = new Size(screenWidth, grouped.Height);
                     // Invoke only the production bar painter. Child buttons are deliberately omitted,
                     // so their constructor-default positions cannot cover the test's first metric.
-                    using (var bitmap = new Bitmap(screenWidth, result.Height + P(28)))
+                    using (var bitmap = new Bitmap(screenWidth, grouped.Height + P(28)))
                     {
                         bitmap.SetResolution(dpi, dpi);
                         using (var g = Graphics.FromImage(bitmap))
                         {
                             g.Clear(bar.BackColor);
-                            Invoke("OnPaint", new PaintEventArgs(g, new Rectangle(0, 0, screenWidth, result.Height)));
+                            Invoke("OnPaint", new PaintEventArgs(g, new Rectangle(0, 0, screenWidth, grouped.Height)));
                             TextRenderer.DrawText(g, "SYNTHETIC · worst-case values · production OnPaint · controls omitted", labels,
-                                new Rectangle(P(8), result.Height + P(4), screenWidth - P(16), P(20)), Color.DimGray,
+                                new Rectangle(P(8), grouped.Height + P(4), screenWidth - P(16), P(20)), Color.DimGray,
                                 TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
                         }
                         bitmap.Save(args[1], ImageFormat.Png);

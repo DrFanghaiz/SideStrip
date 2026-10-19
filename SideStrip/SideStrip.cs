@@ -79,7 +79,7 @@ internal sealed class MonitorBar : Form
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
     private Icon trayIcon;
     private Color trayColor;
-    private Font labelFont,valueFont,unitFont,menuFont;
+    private Font labelFont,valueFont,unitFont,menuFont,groupFont;
     private readonly Dictionary<string,MetricInfo> catalogue=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,MetricInfo> current=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,string> valueReservations=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -88,6 +88,8 @@ internal sealed class MonitorBar : Form
     private Palette colors;
     private SettingsForm settingsForm;
     private StripLayoutResult layout;
+    private Dictionary<string,BarGroup> layoutGroups=new Dictionary<string,BarGroup>(StringComparer.Ordinal);
+    private Dictionary<string,BarGroup> pendingGroups;
     private Work requestedWork;
     private HardwareSensors hardware;
     private SystemMetrics systemMetrics;
@@ -143,9 +145,11 @@ internal sealed class MonitorBar : Form
     private void SetFonts(float nextScale)
     {
         if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
+        if(groupFont!=null)groupFont.Dispose();
         labelFont=new Font("Microsoft YaHei UI",11*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         valueFont=new Font("Segoe UI",13.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         unitFont=new Font("Segoe UI",10.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
+        groupFont=new Font("Microsoft YaHei UI",11.5f*nextScale,FontStyle.Bold,GraphicsUnit.Pixel);
         if(menuFont!=null)menuFont.Dispose();
         menuFont=new Font("Microsoft YaHei UI",13*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         scale=nextScale;
@@ -155,6 +159,8 @@ internal sealed class MonitorBar : Form
     {return TextRenderer.MeasureText(context,text,font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;}
     private static int NameWidth(IDeviceContext context,MetricInfo item,Font font,float dpiScale)
     {return Math.Min((int)Math.Round(126*dpiScale),TextWidth(context,item.ShortName,font));}
+    private static void DrawValueRight(Graphics g,string text,Font font,Rectangle box,Color color)
+    {TextRenderer.DrawText(g,text,font,box,color,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}
     private int CellWidth(IDeviceContext context,MetricInfo item,Font labels,Font values,float dpiScale)
     {return MeasureCellWidth(context,item,labels,values,dpiScale,settings);}
     private int MeasureCellWidth(IDeviceContext context,MetricInfo item,Font labels,Font values,float dpiScale,AppSettings options)
@@ -178,21 +184,72 @@ internal sealed class MonitorBar : Form
         using(var context=CreateGraphics())
         using(var labels=new Font("Microsoft YaHei UI",11*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
         using(var values=new Font("Segoe UI",13.5f*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var titles=new Font("Microsoft YaHei UI",11.5f*dpiScale,FontStyle.Bold,GraphicsUnit.Pixel))
         {
-            var widths=new List<int>();
-            foreach(string id in options.MetricIds)
-            {
-                var item=FindMetric(id);
-                widths.Add(MeasureCellWidth(context,item,labels,values,dpiScale,options));
-            }
+            var groups=BuildGroups(options);
+            var ids=groups.Select(g=>g.Key).ToArray();
+            var widths=groups.Select(g=>MeasureGroupWidth(context,g,titles,labels,values,dpiScale,options)).ToArray();
             // Leave at least one ordinary application row instead of reserving the whole display.
             var area=Data();area.Bounds=new Native.Rect{Left=screen.Bounds.Left,Top=screen.Bounds.Top,Right=screen.Bounds.Right,Bottom=screen.Bounds.Top+(int)Math.Ceiling(36*dpiScale)};
             Native.SHAppBarMessage(2,ref area);
             int budget=screen.Bounds.Bottom-area.Bounds.Top-(int)Math.Ceiling(72*dpiScale);
-            return StripLayout.Create(options.MetricIds,widths.ToArray(),area.Bounds.Right-area.Bounds.Left,budget,dpiScale);
+            var result=StripLayout.Create(ids,widths,area.Bounds.Right-area.Bounds.Left,budget,dpiScale);
+            pendingGroups=groups.ToDictionary(g=>g.Key,StringComparer.Ordinal);
+            return result;
         }
     }
-    private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}));}
+    private List<BarGroup> BuildGroups(AppSettings options)
+    {
+        var map=new Dictionary<string,BarGroup>(StringComparer.Ordinal);
+        foreach(string id in options.MetricIds)
+        {
+            var item=FindMetric(id);string key=StripLayout.GroupKey(id);
+            BarGroup group;if(!map.TryGetValue(key,out group)){group=new BarGroup{Key=key,Title=GroupTitle(key)};map[key]=group;}
+            group.Items.Add(item);group.Ids.Add(id);
+        }
+        var order=new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
+        var groups=new List<BarGroup>();
+        foreach(string key in order){BarGroup group;if(map.TryGetValue(key,out group))groups.Add(group);}
+        foreach(var pair in map){if(Array.IndexOf(order,pair.Key)<0)groups.Add(pair.Value);}
+        return groups;
+    }
+    private void EnsureGroups(){if(layoutGroups.Count==0)layoutGroups=BuildGroups(settings).ToDictionary(g=>g.Key,StringComparer.Ordinal);}
+    private static string GroupTitle(string key)
+    {
+        switch(key){case"CPU":return"CPU";case"GPU":return"GPU";case"MEM":return"内存";case"DISK":return"磁盘";case"NET":return"网络";case"BAT":return"电池";case"SYS":return"系统";default:return"其他";}
+    }
+    private static string GroupPrefix(string key,MetricInfo item)
+    {
+        if(key=="NET")return item.ShortName.Contains("下")||item.Id.EndsWith(".Down",StringComparison.OrdinalIgnoreCase)||item.Id.EndsWith(".download",StringComparison.OrdinalIgnoreCase)?"↓":"↑";
+        if(key=="DISK")return item.ShortName.Contains("写")||item.Id.EndsWith(".Write",StringComparison.OrdinalIgnoreCase)?"写":"读";
+        if(key=="SYS")return item.ShortName;
+        return "";
+    }
+    private int MeasureGroupWidth(IDeviceContext context,BarGroup group,Font titles,Font labels,Font values,float dpiScale,AppSettings options)
+    {
+        int width=TextWidth(context,group.Title,titles)+P(12);
+        foreach(var item in group.Items)
+        {
+            string prefix=GroupPrefix(group.Key,item);
+            if(prefix.Length!=0)width+=TextWidth(context,prefix,labels)+P(4);
+            width+=MeasureGroupValueWidth(context,item,values,options)+P(8);
+        }
+        return width;
+    }
+    private int MeasureGroupValueWidth(IDeviceContext context,MetricInfo item,Font values,AppSettings options)
+    {
+        var style=options.StyleFor(item.Id);
+        string key=style.Decimals<0?item.Id:item.Id+"|precision:"+style.Decimals;
+        MetricInfo live;string text=null;
+        int width;
+        if(current.TryGetValue(item.Id,out live)){text=MetricCatalog.Format(live,style);width=TextWidth(context,text,values);}
+        else width=TextWidth(context,MetricCatalog.Reserve(item,style),values);
+        string reserved;
+        if(valueReservations.TryGetValue(key,out reserved))width=Math.Max(width,TextWidth(context,reserved,values));
+        if(text!=null&&ReferenceEquals(options,settings)&&(reserved==null||TextWidth(context,text,values)>TextWidth(context,reserved,values)))valueReservations[key]=text;
+        return width;
+    }
+    private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l");}
     private void Register()
     {
         var data=Data();if(Native.SHAppBarMessage(0,ref data)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册顶部停靠栏。请在普通交互桌面会话中启动 SideStrip。");
@@ -213,7 +270,7 @@ internal sealed class MonitorBar : Form
             Native.SHAppBarMessage(3,ref data);var r=data.Bounds;
             if(r.Right-r.Left!=next.Width||r.Bottom-r.Top!=next.Height)throw new ArgumentException("Windows 分配的停靠空间发生变化，未能完整显示所有指标。请减少指标或更换显示器后重试。");
             if(!Native.SetWindowPos(Handle,new IntPtr(fullscreen?-2:-1),r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,0x10))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法定位顶部停靠栏。");
-            layout=next;layoutSignature=Signature();layoutError=null;
+            layout=next;layoutGroups=pendingGroups??layoutGroups;layoutSignature=Signature();layoutError=null;
             preferences.SetBounds(ClientSize.Width-P(64),P(4),P(28),P(28));more.SetBounds(ClientSize.Width-P(32),P(4),P(28),P(28));
             preferences.ScaleFactor=more.ScaleFactor=scale;Invalidate();
         }
@@ -420,7 +477,10 @@ internal sealed class MonitorBar : Form
         bool needsWidth=false;
         if(!barHidden&&layout!=null)
             using(var context=CreateGraphics())
-                needsWidth=layout.Cells.Any(cell=>CellWidth(context,FindMetric(cell.Id),labelFont,valueFont,scale)>cell.Bounds.Width);
+                needsWidth=layout.Cells.Any(cell=>{
+                    BarGroup group;
+                    return layoutGroups.TryGetValue(cell.Id,out group)&&MeasureGroupWidth(context,group,groupFont,labelFont,valueFont,scale,settings)>cell.Bounds.Width;
+                });
         if(!barHidden&&(!registered||needsWidth||Signature()!=layoutSignature))Reveal();
         if(openSettingsOnStart&&!discovering)BeginInvoke((Action)OpenSettings);
         AccessibleDescription=string.Join("；",settings.MetricIds.Select(id=>{MetricInfo item;return current.TryGetValue(id,out item)?item.Name+" "+MetricCatalog.Format(item,settings.StyleFor(id)):FindMetric(id).Name+" 不可用";}));
@@ -462,58 +522,90 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
-            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();
+            tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();if(groupFont!=null)groupFont.Dispose();
         }
         base.Dispose(disposing);
     }
     private int P(float value){return (int)Math.Round(value*scale);}
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);if(layout==null)return;
+        base.OnPaint(e);if(layout==null)return;EnsureGroups();
         var g=e.Graphics;
         for(int i=0;i<layout.Cells.Length;i++)
         {
-            var cell=layout.Cells[i];
-            var item=FindMetric(cell.Id).Copy();var style=settings.StyleFor(cell.Id);item.ShortName=MetricCatalog.DisplayName(item,style);
-            MetricInfo live;string text=current.TryGetValue(cell.Id,out live)?MetricCatalog.Format(live,style):"—";
+            var cell=layout.Cells[i];BarGroup group;
+            if(!layoutGroups.TryGetValue(cell.Id,out group))continue;
             var bounds=cell.Bounds;
-            int nameWidth=NameWidth(g,item,labelFont,scale);
-            var nameRect=new Rectangle(bounds.X+P(2),bounds.Y,nameWidth,bounds.Height);
-            var valueRect=new Rectangle(nameRect.Right+P(4),bounds.Y,bounds.Right-nameRect.Right-P(8),bounds.Height);
-            TextRenderer.DrawText(g,item.ShortName,labelFont,nameRect,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-            if(samplingError!=null)
-                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Warning,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-            else if(text=="—")
-                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Muted,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-            else if(item.Unit=="s")
-                TextRenderer.DrawText(g,text,valueFont,valueRect,colors.Ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-            else
+            int x=bounds.X+P(2);
+            int titleWidth=TextWidth(g,group.Title,groupFont);
+            TextRenderer.DrawText(g,group.Title,groupFont,new Rectangle(x,bounds.Y,titleWidth,bounds.Height),colors.Muted,
+                TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            x+=titleWidth+P(12);
+            foreach(var item in group.Items)
             {
-                string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
-                int numberWidth=TextWidth(g,number,valueFont);
-                TextRenderer.DrawText(g,number,valueFont,new Rectangle(valueRect.X,valueRect.Y,numberWidth,valueRect.Height),colors.Ink,
-                    TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-                if(unit.Length!=0)
+                var style=settings.StyleFor(item.Id);
+                string prefix=GroupPrefix(group.Key,item);
+                if(prefix.Length!=0)
                 {
-                    int gap=unit=="%"||unit=="°C"?0:P(3);
-                    var unitRect=new Rectangle(valueRect.X+numberWidth+gap,valueRect.Y,valueRect.Width-numberWidth-gap,valueRect.Height);
-                    if(unitRect.Width>0)TextRenderer.DrawText(g,unit,unitFont,unitRect,colors.Muted,
-                        TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                    int prefixWidth=TextWidth(g,prefix,labelFont);
+                    TextRenderer.DrawText(g,prefix,labelFont,new Rectangle(x,bounds.Y,prefixWidth,bounds.Height),colors.Muted,
+                        TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+                    x+=prefixWidth+P(4);
                 }
+                MetricInfo live;string text=current.TryGetValue(item.Id,out live)?MetricCatalog.Format(live,style):"—";
+                if(samplingError!=null||text=="—"||item.Unit=="s")
+                {
+                    Color color=samplingError!=null?colors.Warning:(text=="—"?colors.Muted:colors.Ink);
+                    int width=TextWidth(g,text,valueFont);
+                    TextRenderer.DrawText(g,text,valueFont,new Rectangle(x,bounds.Y,width,bounds.Height),color,
+                        TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                    x+=width;
+                }
+                else
+                {
+                    string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
+                    int numberWidth=TextWidth(g,number,valueFont);
+                    TextRenderer.DrawText(g,number,valueFont,new Rectangle(x,bounds.Y,numberWidth,bounds.Height),colors.Ink,
+                        TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                    x+=numberWidth;
+                    if(unit.Length!=0)
+                    {
+                        int gap=unit=="%"||unit=="°C"?0:P(3);
+                        int unitWidth=TextWidth(g,unit,unitFont);
+                        x+=gap;
+                        TextRenderer.DrawText(g,unit,unitFont,new Rectangle(x,bounds.Y,unitWidth,bounds.Height),colors.Muted,
+                            TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
+                        x+=unitWidth;
+                    }
+                }
+                x+=P(8);
             }
-            bool lastInRow=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=cell.Bounds.Top;
-            if(!lastInRow)using(var line=new Pen(colors.Line))g.DrawLine(line,bounds.Right-1,bounds.Y+P(7),bounds.Right-1,bounds.Bottom-P(7));
+            bool hasNext=i+1<layout.Cells.Length&&layout.Cells[i+1].Bounds.Top==cell.Bounds.Top;
+            if(hasNext)
+            {
+                var next=layout.Cells[i+1];
+                int mx=bounds.Right+(next.Bounds.Left-bounds.Right)/2;
+                using(var line=new Pen(Ui.Blend(colors.Line,colors.Background,0.55f)))
+                    g.DrawLine(line,mx,bounds.Y+P(8),mx,bounds.Bottom-P(8));
+            }
         }
         using(var line=new Pen(colors.Line))g.DrawLine(line,0,Height-1,Width,Height-1);
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        base.OnMouseMove(e);if(layout==null)return;
+        base.OnMouseMove(e);if(layout==null)return;EnsureGroups();
         var cell=layout.Cells.FirstOrDefault(c=>c.Bounds.Contains(e.Location));string id=cell==null?null:cell.Id;
         if(id==hoveredId)return;hoveredId=id;
         if(id==null){tip.SetToolTip(this,null);return;}
-        var item=FindMetric(id);MetricInfo live;string status=current.TryGetValue(id,out live)?live.Status:"当前未读取到值";
-        tip.SetToolTip(this,item.Name+(item.Device.Length==0?"":"\n"+item.Device)+"\n"+MetricCatalog.SourceOf(item)+"\n"+status);
+        BarGroup group;
+        if(!layoutGroups.TryGetValue(id,out group)){tip.SetToolTip(this,null);return;}
+        var lines=new List<string>();
+        foreach(var item in group.Items)
+        {
+            MetricInfo live;string text=current.TryGetValue(item.Id,out live)?MetricCatalog.Format(live,settings.StyleFor(item.Id)):"—";
+            lines.Add(item.Name+"  "+text);
+        }
+        tip.SetToolTip(this,group.Title+"\n"+string.Join("\n",lines));
     }
     private static Icon CreateTrayIcon(Color color)
     {
@@ -523,6 +615,7 @@ internal sealed class MonitorBar : Form
             IntPtr handle=bitmap.GetHicon();try{using(var borrowed=Icon.FromHandle(handle))return (Icon)borrowed.Clone();}finally{Native.DestroyIcon(handle);}
         }
     }
+    private sealed class BarGroup{public string Key,Title;public List<MetricInfo> Items=new List<MetricInfo>();public List<string> Ids=new List<string>();}
     private sealed class Work{public AppSettings Settings;public int Revision,Retry,Discovery;public bool Hidden;}
     private sealed class Reading{public MetricInfo[] Metrics;public int Revision,Discovery;public bool IsCatalogue;public string PermissionStatus;}
 }
