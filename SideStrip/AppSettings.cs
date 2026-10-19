@@ -20,6 +20,10 @@ internal sealed class AppSettings
     public string BarFont { get; set; }
     public float BarFontSize { get; set; }
     public bool BarFontBold { get; set; }
+    public bool AutoStart { get; set; }
+    public bool ShowTrayIcon { get; set; }
+    public int TrayDoubleClick { get; set; }
+    public bool ClickThrough { get; set; }
     public string MonitorId { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }
@@ -28,7 +32,8 @@ internal sealed class AppSettings
     internal static string FilePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SideStrip", "settings.json"); } }
     public AppSettings()
     {
-        Theme="Light";Accent="Apple";BarFont="Segoe UI";BarFontSize=13.5f;BarFontBold=false;MonitorId="";GpuId="";IntervalMs=1000;
+        Theme="Light";Accent="Apple";BarFont="Segoe UI";BarFontSize=13.5f;BarFontBold=false;
+        AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;MonitorId="";GpuId="";IntervalMs=1000;
         // New installations use the LiteMonitor-style catalogue. Existing
         // settings.json is read as-is; old ids remain valid and are not rewritten.
         MetricIds=MetricCatalog.DefaultLiteIds();
@@ -46,6 +51,8 @@ internal sealed class AppSettings
         if(Accent!="Apple"&&Accent!="Claude")throw new ArgumentException("配色必须是 Apple 或 Claude。");
         if(string.IsNullOrWhiteSpace(BarFont)||BarFont.Length>80||BarFont.Any(char.IsControl))throw new ArgumentException("横条数值字体名称无效。");
         if(BarFontSize<9||BarFontSize>24)throw new ArgumentException("横条数值字号必须在 9 到 24 之间。");
+        if(TrayDoubleClick<0||TrayDoubleClick>1)throw new ArgumentException("托盘双击动作无效。");
+        if(ClickThrough&&!ShowTrayIcon)throw new ArgumentException("开启鼠标穿透时必须保留托盘图标，否则无法关闭穿透。");
         if(IntervalMs!=500&&IntervalMs!=1000&&IntervalMs!=2000&&IntervalMs!=5000)throw new ArgumentException("刷新间隔必须是 0.5、1、2 或 5 秒。");
         if(MetricIds==null||MetricIds.Length==0)throw new ArgumentException("请至少选择一项显示指标。");
         if(MetricIds.Any(string.IsNullOrWhiteSpace)||MetricIds.Distinct(StringComparer.Ordinal).Count()!=MetricIds.Length)
@@ -76,6 +83,7 @@ internal sealed class AppSettings
             if(!fields.ContainsKey("ShowNetwork")||Convert.ToBoolean(fields["ShowNetwork"]))ids.AddRange(new[]{"network.download","network.upload"});
             settings.MetricIds=ids.ToArray();
         }
+        if(settings.ClickThrough)settings.ShowTrayIcon=true;
         settings.Validate();return settings;
     }
     public static AppSettings Load(){return File.Exists(FilePath)?Parse(File.ReadAllText(FilePath,Encoding.UTF8)):new AppSettings();}

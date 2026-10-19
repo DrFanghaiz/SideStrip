@@ -48,6 +48,11 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedChoice barWeight=new SegmentedChoice(new[]{"常规","加粗"});
     private readonly ThemedComboBox barFont=new ThemedComboBox();
     private readonly Label fontLabel,sizeLabel,weightLabel;
+    private readonly SegmentedChoice autoStartChoice=new SegmentedChoice(new[]{"关","开"});
+    private readonly SegmentedChoice trayIconChoice=new SegmentedChoice(new[]{"关","开"});
+    private readonly SegmentedChoice trayDoubleChoice=new SegmentedChoice(new[]{"打开设置","显示或隐藏横条"});
+    private readonly SegmentedChoice clickThroughChoice=new SegmentedChoice(new[]{"关","开"});
+    private readonly Label autoStartLabel,trayIconLabel,trayDoubleLabel,clickThroughLabel;
     private readonly SegmentedChoice intervalChoice=new SegmentedChoice(new[]{"0.5 秒","1 秒","2 秒","5 秒"});
     private readonly ThemedComboBox groupFilter=new ThemedComboBox(),deviceFilter=new ThemedComboBox(),monitor=new ThemedComboBox(),gpu=new ThemedComboBox();
     private readonly TextBox search=new TextBox(),details=new TextBox(),permission=new TextBox();
@@ -184,17 +189,29 @@ internal sealed class SettingsForm : Form
         PlaceLabel(collectionPage,discoveryStatus,"",208,328,360,32,smallFont);discoveryStatus.Name="discoveryStatus";
         collectionNote=LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,384,512,16,smallFont);
 
-        // 主界面/阈值/关于：先给页面骨架与信息结构，选项在后续版本接入。
+        // 主界面：启动、托盘与交互行为。
         pageTitles[0]=LabelAt(mainPage,"主界面",24,24,320,32,titleFont);pageTitles[0].Name="mainTitle";
-        pageDescs[0]=LabelAt(mainPage,"启动、托盘与交互行为。",24,56,512,16,smallFont);
+        pageDescs[0]=LabelAt(mainPage,"启动、托盘与交互行为；应用后立即生效。",24,56,512,16,smallFont);
         LabelAt(mainPage,"启动",24,88,128,20,bodyFont);
-        LabelAt(mainPage,"开机启动",24,120,160,20,bodyFont);LabelAt(mainPage,"后续版本",280,120,200,20,smallFont);
-        LabelAt(mainPage,"托盘与窗口",24,176,160,20,bodyFont);
-        LabelAt(mainPage,"显示托盘图标",24,208,160,20,bodyFont);LabelAt(mainPage,"跟随程序（默认显示）",280,208,256,20,smallFont);
-        LabelAt(mainPage,"双击托盘",24,248,160,20,bodyFont);LabelAt(mainPage,"打开设置",280,248,200,20,smallFont);
-        LabelAt(mainPage,"置顶",24,288,160,20,bodyFont);LabelAt(mainPage,"始终置顶（AppBar）",280,288,256,20,smallFont);
-        LabelAt(mainPage,"点击穿透",24,328,160,20,bodyFont);LabelAt(mainPage,"后续版本",280,328,200,20,smallFont);
-        LabelAt(mainPage,"此页为骨架；启动项与交互选项将在后续版本接入。",24,384,512,20,smallFont);
+        autoStartLabel=LabelAt(mainPage,"开机启动",24,120,128,32,bodyFont);
+        SegmentAt(mainPage,autoStartChoice,"autoStart","开机启动",168,120,400,32);
+        autoStartChoice.SelectedIndex=current.AutoStart?1:0;
+        LabelAt(mainPage,"托盘与窗口",24,184,160,20,bodyFont);
+        trayIconLabel=LabelAt(mainPage,"显示托盘图标",24,216,128,32,bodyFont);
+        SegmentAt(mainPage,trayIconChoice,"trayIcon","显示托盘图标",168,216,400,32);
+        trayIconChoice.SelectedIndex=current.ShowTrayIcon?1:0;
+        trayDoubleLabel=LabelAt(mainPage,"双击托盘",24,272,128,32,bodyFont);
+        SegmentAt(mainPage,trayDoubleChoice,"trayDouble","双击托盘动作",168,272,400,32);
+        trayDoubleChoice.SelectedIndex=current.TrayDoubleClick;
+        clickThroughLabel=LabelAt(mainPage,"鼠标穿透",24,328,128,32,bodyFont);
+        SegmentAt(mainPage,clickThroughChoice,"clickThrough","鼠标穿透",168,328,400,32);
+        clickThroughChoice.SelectedIndex=current.ClickThrough?1:0;
+        LabelAt(mainPage,"置顶",24,384,128,32,bodyFont);LabelAt(mainPage,"始终置顶（AppBar）",168,384,400,32,smallFont);
+        LabelAt(mainPage,"开启鼠标穿透后横条不接收鼠标；可从托盘菜单关闭。穿透时强制保留托盘图标。",24,440,512,32,smallFont);
+        autoStartChoice.SelectedIndexChanged+=delegate{if(initialized)Changed();};
+        trayIconChoice.SelectedIndexChanged+=delegate{if(initialized){if(trayIconChoice.SelectedIndex==0&&clickThroughChoice.SelectedIndex==1)clickThroughChoice.SelectedIndex=0;Changed();}};
+        trayDoubleChoice.SelectedIndexChanged+=delegate{if(initialized)Changed();};
+        clickThroughChoice.SelectedIndexChanged+=delegate{if(initialized){if(clickThroughChoice.SelectedIndex==1&&trayIconChoice.SelectedIndex==0)trayIconChoice.SelectedIndex=1;Changed();}};
 
         pageTitles[3]=LabelAt(thresholdPage,"阈值",24,24,320,32,titleFont);pageTitles[3].Name="thresholdTitle";
         pageDescs[3]=LabelAt(thresholdPage,"为指标设置警告与严重两级阈值。",24,56,512,16,smallFont);
@@ -491,6 +508,10 @@ internal sealed class SettingsForm : Form
         detailHint.SetBounds(P(176),P(96),Math.Max(P(64),inner-P(176)-P(8)),P(16));
 
         int labelW=P(128),fieldX=P(168),fieldW=Math.Max(P(160),pageW-P(192));
+        autoStartLabel.SetBounds(m,P(120),labelW,P(32));autoStartChoice.SetBounds(fieldX,P(120),fieldW,P(32));
+        trayIconLabel.SetBounds(m,P(216),labelW,P(32));trayIconChoice.SetBounds(fieldX,P(216),fieldW,P(32));
+        trayDoubleLabel.SetBounds(m,P(272),labelW,P(32));trayDoubleChoice.SetBounds(fieldX,P(272),fieldW,P(32));
+        clickThroughLabel.SetBounds(m,P(328),labelW,P(32));clickThroughChoice.SetBounds(fieldX,P(328),fieldW,P(32));
         themeLabel.SetBounds(m,P(88),labelW,P(32));
         themeChoice.SetBounds(fieldX,P(88),fieldW,P(32));
         accentLabel.SetBounds(m,P(144),labelW,P(32));
@@ -1039,11 +1060,13 @@ internal sealed class SettingsForm : Form
         var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.Accent=AccentChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
         var fontChoice=barFont.SelectedItem as Choice;next.BarFont=fontChoice==null||string.IsNullOrEmpty(fontChoice.Key)?"Segoe UI":fontChoice.Key;
         next.BarFontSize=BarSizes[Math.Max(0,Math.Min(BarSizes.Length-1,barSize.SelectedIndex))];next.BarFontBold=barWeight.SelectedIndex==1;
+        next.AutoStart=autoStartChoice.SelectedIndex==1;next.ShowTrayIcon=trayIconChoice.SelectedIndex==1;
+        next.TrayDoubleClick=trayDoubleChoice.SelectedIndex;next.ClickThrough=clickThroughChoice.SelectedIndex==1;
         next.MonitorId=SelectedKey(monitor);next.GpuId=SelectedKey(gpu);return next;
     }
     private bool IsChanged()
     {
-        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.BarFont!=original.BarFont||next.BarFontSize!=original.BarFontSize||next.BarFontBold!=original.BarFontBold||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
+        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.BarFont!=original.BarFont||next.BarFontSize!=original.BarFontSize||next.BarFontBold!=original.BarFontBold||next.AutoStart!=original.AutoStart||next.ShowTrayIcon!=original.ShowTrayIcon||next.TrayDoubleClick!=original.TrayDoubleClick||next.ClickThrough!=original.ClickThrough||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
             !next.MetricIds.SequenceEqual(original.MetricIds)||next.MetricStyles.Count!=original.MetricStyles.Count||next.MetricStyles.Any(p=>!original.MetricStyles.ContainsKey(p.Key)||p.Value.Label!=original.MetricStyles[p.Key].Label||p.Value.Decimals!=original.MetricStyles[p.Key].Decimals);
     }
     private void Changed(){formError=null;UpdatePreview();UpdateStatus();}

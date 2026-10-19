@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.NetworkInformation;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -123,21 +124,23 @@ internal sealed class MonitorBar : Form
             var menu=new PopupMenu(new[]{
                 new PopupMenu.Item("指标与外观…",(Action)OpenSettings,false),
                 new PopupMenu.Item(barHidden?"显示监控栏":"隐藏监控栏",(Action)ToggleVisibility,false),
+                new PopupMenu.Item(settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透",(Action)ToggleClickThrough,false),
                 PopupMenu.Item.Line(),
                 new PopupMenu.Item("退出 SideStrip",(Action)Close,false)
             });
             menu.ShowAt(new Rectangle(Cursor.Position.X,Cursor.Position.Y,0,0),this,colors,scale,menuFont);
         };
-        tray.DoubleClick+=delegate{OpenSettings();};
+        tray.DoubleClick+=delegate{if(settings.TrayDoubleClick==1)ToggleVisibility();else OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
         SetFonts(1);UpdateColors();
     }
     protected override bool ShowWithoutActivation{get{return true;}}
     protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x80;return p;}}
+    protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(settings!=null)ApplyClickThrough(settings.ClickThrough);}
     private Native.AppBarData Data(){return new Native.AppBarData{Size=Marshal.SizeOf(typeof(Native.AppBarData)),Window=Handle,Callback=callback,Edge=1};}
     protected override void OnShown(EventArgs e)
     {
-        base.OnShown(e);tray.Visible=true;
+        base.OnShown(e);tray.Visible=settings.ShowTrayIcon||settings.ClickThrough;ApplyStartupSettings();
         // Discovery resolves persisted hardware IDs before measuring their labels.
         Hide();BeginSample();
         if(openSettingsOnStart)BeginInvoke((Action)OpenSettings);
@@ -291,8 +294,8 @@ internal sealed class MonitorBar : Form
     private void ToggleVisibility()
     {
         barHidden=!barHidden;
-        if(barHidden){Unregister();Hide();visibilityItem.Text="显示监控栏";}
-        else{Reveal();visibilityItem.Text="隐藏监控栏";}
+        if(barHidden){Unregister();Hide();visibilityItem.Text="显示监控栏";if(!tray.Visible){tray.Visible=true;tray.ShowBalloonTip(3000,"SideStrip","横条已隐藏，可从托盘菜单恢复。",ToolTipIcon.Info);}}
+        else{Reveal();visibilityItem.Text="隐藏监控栏";if(!settings.ShowTrayIcon&&!settings.ClickThrough)tray.Visible=false;}
         BeginSample();UpdateSettings();
     }
     public void OpenSettings()
@@ -346,7 +349,7 @@ internal sealed class MonitorBar : Form
         bool monitorChanged=previous.MonitorId!=next.MonitorId;
         try
         {
-            if(monitorChanged)Unregister();settings=next.Copy();UpdateColors();SetFonts(scale);
+            if(monitorChanged)Unregister();settings=next.Copy();UpdateColors();SetFonts(scale);ApplySystemSettings();
             if(monitorChanged)Bounds=new Rectangle(target.Bounds.Left,target.Bounds.Top,target.Bounds.Width,P(36));
             if(!barHidden){if(!registered)Register();else PositionBar();Show();}
             next.Save();
@@ -362,7 +365,45 @@ internal sealed class MonitorBar : Form
     private void RestoreSettings(AppSettings previous,Rectangle previousBounds,bool wasRegistered)
     {
         Unregister();settings=previous;Bounds=previousBounds;UpdateColors();
+        try{ApplySystemSettings();}catch(Exception){}
         if(wasRegistered){Register();Show();}else Hide();
+    }
+    private void ApplySystemSettings()
+    {
+        tray.Visible=settings.ShowTrayIcon||settings.ClickThrough;
+        ApplyClickThrough(settings.ClickThrough);
+        ApplyAutoStart(settings.AutoStart);
+    }
+    private void ApplyStartupSettings()
+    {
+        ApplyClickThrough(settings.ClickThrough);
+        if(settings.AutoStart){try{ApplyAutoStart(true);}catch(Exception){}}
+    }
+    private void ApplyClickThrough(bool enabled)
+    {
+        if(!IsHandleCreated)return;
+        int style=Native.GetWindowLong(Handle,-20);
+        int next=enabled?(style|0x20):(style&~0x20);
+        if(next!=style)Native.SetWindowLong(Handle,-20,next);
+    }
+    private static void ApplyAutoStart(bool enabled)
+    {
+        using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true))
+        {
+            if(key==null)return;
+            if(enabled)key.SetValue("SideStrip","\""+Application.ExecutablePath+"\"",RegistryValueKind.String);
+            else if(key.GetValue("SideStrip")!=null)key.DeleteValue("SideStrip",false);
+        }
+    }
+    private void ToggleClickThrough()
+    {
+        var next=settings.Copy();next.ClickThrough=!next.ClickThrough;if(next.ClickThrough)next.ShowTrayIcon=true;
+        try
+        {
+            next.Validate();settings=next;settings.Save();ApplySystemSettings();
+            tray.Text="SideStrip · "+(settings.ClickThrough?"鼠标穿透开":"鼠标穿透关")+" · "+settings.MetricIds.Length+" 项";
+        }
+        catch(Exception error){tray.ShowBalloonTip(4000,"SideStrip",error.Message,ToolTipIcon.Warning);}
     }
     private void UpdateColors()
     {

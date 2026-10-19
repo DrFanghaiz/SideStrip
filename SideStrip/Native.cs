@@ -69,4 +69,16 @@ internal static class Native
     internal static extern bool GetPerformanceInfo(ref PerformanceInformation information, uint size);
     [DllImport("kernel32.dll")]
     internal static extern ulong GetTickCount64();
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd,int nIndex);
+    [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd,int nIndex,IntPtr value);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    private static extern int GetWindowLong32(IntPtr hWnd,int nIndex);
+    [DllImport("user32.dll",EntryPoint="SetWindowLongW")]
+    private static extern int SetWindowLong32(IntPtr hWnd,int nIndex,int value);
+    internal static int GetWindowLong(IntPtr hWnd,int nIndex)
+    { return IntPtr.Size==8?(int)GetWindowLongPtr64(hWnd,nIndex).ToInt64():GetWindowLong32(hWnd,nIndex); }
+    internal static void SetWindowLong(IntPtr hWnd,int nIndex,int value)
+    { if(IntPtr.Size==8)SetWindowLongPtr64(hWnd,nIndex,new IntPtr(value));else SetWindowLong32(hWnd,nIndex,value); }
 }
