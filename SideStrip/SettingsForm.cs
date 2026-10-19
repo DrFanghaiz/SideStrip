@@ -32,9 +32,9 @@ internal sealed class SettingsForm : Form
     private readonly Font bodyFont,smallFont,navFont,titleFont;
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
-    private readonly Panel metricPage=new Panel(),appearancePage=new Panel(),collectionPage=new Panel();
+    private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
     private readonly Panel summary=new Panel(),detailPanel=new Panel(),gridHost=new Panel(),legacy=new Panel(),searchFrame=new Panel();
-    private readonly Label[] pageTitles=new Label[3],pageDescs=new Label[3];
+    private readonly Label[] pageTitles=new Label[6],pageDescs=new Label[6];
     private readonly Label layoutPreview=new Label(),resultCount=new Label(),emptyState=new Label(),status=new Label(),discoveryStatus=new Label(),context=new Label();
     private readonly Label themeLabel,accentLabel,appearanceHint,monitorLabel,monitorHint,previewHeading;
     private readonly Label intervalLabel,gpuLabel,gpuHint,hardwareLabel,permissionHint,collectionNote,detailHint,version;
@@ -86,9 +86,9 @@ internal sealed class SettingsForm : Form
         sidebar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.55f),1f))e.Graphics.DrawLine(pen,sidebar.Width-1,0,sidebar.Width-1,sidebar.Height);};
         var navTitle=LabelAt(sidebar,"SideStrip",24,24,128,32,titleFont);navTitle.Name="sidebarTitle";navTitle.MouseDown+=DragWindow;
         var navSubtitle=LabelAt(sidebar,"副屏性能监控",24,56,128,16,smallFont);navSubtitle.Name="sidebarSubtitle";navSubtitle.MouseDown+=DragWindow;
-        navItems=new NavItem[3];
-        string[] navLabels={"指标","外观","采集"},navGlyphs={"chart","sun","cpu"};
-        for(int i=0;i<3;i++)
+        navItems=new NavItem[6];
+        string[] navLabels={"主界面","横条","监控项","阈值","硬件","关于"},navGlyphs={"settings","sun","chart","temperature","cpu","info"};
+        for(int i=0;i<6;i++)
         {
             int pageIndex=i;
             var item=new NavItem{Text=navLabels[i],Glyph=navGlyphs[i],Colors=colors,ScaleFactor=scale,Font=navFont};
@@ -105,14 +105,14 @@ internal sealed class SettingsForm : Form
         pageHost.Name="settingsPages";pageHost.TabIndex=0;content.Controls.Add(pageHost);
         actionBar.Name="settingsActions";actionBar.TabIndex=1;content.Controls.Add(actionBar);
         actionBar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.35f),1f))e.Graphics.DrawLine(pen,0,0,actionBar.Width,0);};
-        foreach(var page in new[]{metricPage,appearancePage,collectionPage}){page.BackColor=colors.Background;pageHost.Controls.Add(page);}
-        metricPage.Name="metricsPage";appearancePage.Name="appearancePage";collectionPage.Name="collectionPage";
-        appearancePage.Visible=collectionPage.Visible=false;metricPage.Visible=true;
+        foreach(var page in new[]{mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage}){page.BackColor=colors.Background;pageHost.Controls.Add(page);}
+        mainPage.Name="mainPage";metricPage.Name="metricsPage";appearancePage.Name="appearancePage";thresholdPage.Name="thresholdPage";collectionPage.Name="collectionPage";aboutPage.Name="aboutPage";
+        mainPage.Visible=true;metricPage.Visible=appearancePage.Visible=thresholdPage.Visible=collectionPage.Visible=aboutPage.Visible=false;
 
         // 指标页: all LiteMonitor catalogue rows, grouped headers, summary and optional details.
         BuildGroupRows();
-        pageTitles[0]=LabelAt(metricPage,"横条指标",24,24,320,32,titleFont);pageTitles[0].Name="metricsTitle";
-        pageDescs[0]=LabelAt(metricPage,"按 LiteMonitor 分类列出全部可选指标；勾选即加入横条，简称、精度和顺序在行内完成。",24,56,512,16,smallFont);
+        pageTitles[2]=LabelAt(metricPage,"监控项",24,24,320,32,titleFont);pageTitles[2].Name="metricsTitle";
+        pageDescs[2]=LabelAt(metricPage,"按 LiteMonitor 分类列出全部可选指标；勾选即加入横条，简称、精度和顺序在行内完成。",24,56,512,16,smallFont);
         metricPage.Controls.Add(gridHost);gridHost.Name="metricGridHost";
         ConfigureGrid();gridHost.Controls.Add(grid);
         emptyState.Name="emptyState";emptyState.Font=bodyFont;emptyState.TextAlign=ContentAlignment.MiddleCenter;emptyState.Dock=DockStyle.Fill;
@@ -128,8 +128,8 @@ internal sealed class SettingsForm : Form
         resetStyle.Click+=delegate{if(CurrentId==null||!FinishEdit())return;draft.MetricStyles.Remove(CurrentId);updating=true;SyncRow(grid.CurrentRow,true);updating=false;Changed();UpdateDetail();};
         detailHint=LabelAt(detailPanel,"只恢复当前指标的简称与精度。",176,96,304,16,smallFont);
 
-        // 外观页: theme, accent, monitor and the live strip preview.
-        pageTitles[1]=LabelAt(appearancePage,"外观",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
+        // 横条页: theme, accent, monitor and the live strip preview.
+        pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
         pageDescs[1]=LabelAt(appearancePage,"主题、配色和停靠显示器；更改会即时反映在预览里。",24,56,512,16,smallFont);
         themeLabel=LabelAt(appearancePage,"主题",24,88,128,32,bodyFont);
         SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",168,88,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
@@ -148,8 +148,8 @@ internal sealed class SettingsForm : Form
         preview.SizeChanged+=delegate{previewCaption.Top=PreviewCaptionTop();};
 
         // 采集页: interval, default GPU, permission and discovery.
-        pageTitles[2]=LabelAt(collectionPage,"采集",24,24,320,32,titleFont);pageTitles[2].Name="collectionTitle";
-        pageDescs[2]=LabelAt(collectionPage,"刷新频率、默认显卡与硬件读取权限。",24,56,512,16,smallFont);
+        pageTitles[4]=LabelAt(collectionPage,"硬件",24,24,320,32,titleFont);pageTitles[4].Name="collectionTitle";
+        pageDescs[4]=LabelAt(collectionPage,"刷新频率、默认显卡与硬件读取权限。",24,56,512,16,smallFont);
         intervalLabel=LabelAt(collectionPage,"刷新间隔",24,88,128,32,bodyFont);
         SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",168,88,400,32);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
         gpuLabel=LabelAt(collectionPage,"默认显卡",24,144,128,32,bodyFont);
@@ -164,7 +164,35 @@ internal sealed class SettingsForm : Form
         PlaceLabel(collectionPage,discoveryStatus,"",208,328,360,32,smallFont);discoveryStatus.Name="discoveryStatus";
         collectionNote=LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,384,512,16,smallFont);
 
-        // Fixed action bar shared by all three pages.
+        // 主界面/阈值/关于：先给页面骨架与信息结构，选项在后续版本接入。
+        pageTitles[0]=LabelAt(mainPage,"主界面",24,24,320,32,titleFont);pageTitles[0].Name="mainTitle";
+        pageDescs[0]=LabelAt(mainPage,"启动、托盘与交互行为。",24,56,512,16,smallFont);
+        LabelAt(mainPage,"启动",24,88,128,20,bodyFont);
+        LabelAt(mainPage,"开机启动",24,120,160,20,bodyFont);LabelAt(mainPage,"后续版本",280,120,200,20,smallFont);
+        LabelAt(mainPage,"托盘与窗口",24,176,160,20,bodyFont);
+        LabelAt(mainPage,"显示托盘图标",24,208,160,20,bodyFont);LabelAt(mainPage,"跟随程序（默认显示）",280,208,256,20,smallFont);
+        LabelAt(mainPage,"双击托盘",24,248,160,20,bodyFont);LabelAt(mainPage,"打开设置",280,248,200,20,smallFont);
+        LabelAt(mainPage,"置顶",24,288,160,20,bodyFont);LabelAt(mainPage,"始终置顶（AppBar）",280,288,256,20,smallFont);
+        LabelAt(mainPage,"点击穿透",24,328,160,20,bodyFont);LabelAt(mainPage,"后续版本",280,328,200,20,smallFont);
+        LabelAt(mainPage,"此页为骨架；启动项与交互选项将在后续版本接入。",24,384,512,20,smallFont);
+
+        pageTitles[3]=LabelAt(thresholdPage,"阈值",24,24,320,32,titleFont);pageTitles[3].Name="thresholdTitle";
+        pageDescs[3]=LabelAt(thresholdPage,"为指标设置警告与严重两级阈值。",24,56,512,16,smallFont);
+        LabelAt(thresholdPage,"两级阈值",24,88,160,20,bodyFont);
+        LabelAt(thresholdPage,"警告",24,120,128,20,bodyFont);LabelAt(thresholdPage,"达到阈值时以警告色显示",280,120,256,20,smallFont);
+        LabelAt(thresholdPage,"严重",24,160,128,20,bodyFont);LabelAt(thresholdPage,"达到阈值时以严重色显示",280,160,256,20,smallFont);
+        LabelAt(thresholdPage,"阈值编辑将随监控项目录一起接入；当前保留页面结构与配色语义。",24,216,512,20,smallFont);
+
+        pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
+        pageDescs[5]=LabelAt(aboutPage,"版本、数据来源与设计参考。",24,56,512,16,smallFont);
+        LabelAt(aboutPage,"版本",24,88,128,20,bodyFont);LabelAt(aboutPage,"v0.7（开发中）",280,88,256,20,smallFont);
+        LabelAt(aboutPage,"运行时",24,128,128,20,bodyFont);LabelAt(aboutPage,".NET Framework 4.x",280,128,256,20,smallFont);
+        LabelAt(aboutPage,"数据来源",24,168,128,20,bodyFont);LabelAt(aboutPage,"LibreHardwareMonitor · Windows PDH",280,168,256,20,smallFont);
+        LabelAt(aboutPage,"设计参考",24,208,128,20,bodyFont);LabelAt(aboutPage,"Apple HIG · Claude Design System · LiteMonitor",280,208,320,20,smallFont);
+        LabelAt(aboutPage,"许可",24,248,128,20,bodyFont);LabelAt(aboutPage,"内部构建，未发布",280,248,256,20,smallFont);
+        LabelAt(aboutPage,"SideStrip · 副屏性能监控",24,296,320,20,smallFont);
+
+        // Fixed action bar shared by all pages.
         ButtonAt(actionBar,more,"barMenu","更多",24,16,64);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
         more.Click+=delegate{ShowMoreMenu();};
         PlaceLabel(actionBar,status,"",104,24,200,16,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
@@ -407,11 +435,9 @@ internal sealed class SettingsForm : Form
         content.SetBounds(sideW,0,contentW,clientH);
         actionBar.SetBounds(0,clientH-actionH,contentW,actionH);
         pageHost.SetBounds(0,0,contentW,clientH-actionH);
-        metricPage.SetBounds(0,0,pageW,pageH);appearancePage.SetBounds(0,0,pageW,pageH);collectionPage.SetBounds(0,0,pageW,pageH);
+        foreach(var page in new[]{mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage})page.SetBounds(0,0,pageW,pageH);
         int m=P(24),inner=Math.Max(P(120),pageW-P(48));
-        navItems[0].SetBounds(P(8),P(112),P(160),P(40));
-        navItems[1].SetBounds(P(8),P(160),P(160),P(40));
-        navItems[2].SetBounds(P(8),P(208),P(160),P(40));
+        for(int i=0;i<navItems.Length;i++)navItems[i].SetBounds(P(8),P(112)+i*P(48),P(160),P(40));
         version.SetBounds(P(24),clientH-P(24)-P(16),P(128),P(16));
 
         more.SetBounds(m,P(16),P(64),P(32));
@@ -422,7 +448,7 @@ internal sealed class SettingsForm : Form
         status.SetBounds(statusLeft,P(24),Math.Max(P(64),cancel.Left-statusLeft-P(16)),P(16));
 
         int titleWidth=Math.Max(P(128),pageW-P(208));
-        for(int i=0;i<3;i++)
+        for(int i=0;i<pageTitles.Length;i++)
         {
             pageTitles[i].SetBounds(m,P(24),titleWidth,P(32));
             pageDescs[i].SetBounds(m,P(56),inner,P(16));
@@ -924,16 +950,22 @@ internal sealed class SettingsForm : Form
     }
     private void SelectPage(int index)
     {
-        if(index<0||index>=3)return;
-        if(pageChoice.SelectedIndex==index){ShowPage();return;}
-        pageChoice.SelectedIndex=index;
+        if(index<0||index>=6)return;
+        ShowPageAt(index);
     }
     private void ShowPage()
     {
         if(!initialized)return;
+        // 隐藏的三项 pageChoice 仍供旧检查使用：0=监控项、1=横条、2=硬件。
+        int legacy=pageChoice.SelectedIndex;
+        ShowPageAt(legacy==1?1:legacy==2?4:2);
+    }
+    private void ShowPageAt(int index)
+    {
+        if(!initialized)return;
         if(!FinishEdit())return;
-        var pages=new[]{metricPage,appearancePage,collectionPage};
-        int index=Math.Max(0,Math.Min(2,pageChoice.SelectedIndex));
+        var pages=new[]{mainPage,appearancePage,metricPage,thresholdPage,collectionPage,aboutPage};
+        index=Math.Max(0,Math.Min(5,index));
         for(int i=0;i<pages.Length;i++){pages[i].Visible=i==index;if(i==index)pages[i].BringToFront();}
         for(int i=0;i<navItems.Length;i++)navItems[i].Selected=i==index;
         Arrange();
