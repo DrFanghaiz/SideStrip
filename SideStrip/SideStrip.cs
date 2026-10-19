@@ -146,10 +146,13 @@ internal sealed class MonitorBar : Form
     {
         if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
         if(groupFont!=null)groupFont.Dispose();
-        labelFont=new Font("Microsoft YaHei UI",11*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
-        valueFont=new Font("Segoe UI",13.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
-        unitFont=new Font("Segoe UI",10.5f*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
-        groupFont=new Font("Microsoft YaHei UI",11.5f*nextScale,FontStyle.Bold,GraphicsUnit.Pixel);
+        float size=settings!=null&&settings.BarFontSize>=9?settings.BarFontSize:13.5f;
+        string family=settings!=null&&!string.IsNullOrEmpty(settings.BarFont)?settings.BarFont:"Segoe UI";
+        bool bold=settings!=null&&settings.BarFontBold;
+        labelFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.5f)*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
+        valueFont=new Font(family,size*nextScale,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+        unitFont=new Font(family,Math.Max(7f,size-3f)*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
+        groupFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2f)*nextScale,FontStyle.Bold,GraphicsUnit.Pixel);
         if(menuFont!=null)menuFont.Dispose();
         menuFont=new Font("Microsoft YaHei UI",13*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         scale=nextScale;
@@ -181,10 +184,12 @@ internal sealed class MonitorBar : Form
     }
     private StripLayoutResult CalculateLayout(AppSettings options,Screen screen,float dpiScale)
     {
+        float size=options.BarFontSize>=9?options.BarFontSize:13.5f;
+        string family=!string.IsNullOrEmpty(options.BarFont)?options.BarFont:"Segoe UI";
         using(var context=CreateGraphics())
-        using(var labels=new Font("Microsoft YaHei UI",11*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
-        using(var values=new Font("Segoe UI",13.5f*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
-        using(var titles=new Font("Microsoft YaHei UI",11.5f*dpiScale,FontStyle.Bold,GraphicsUnit.Pixel))
+        using(var labels=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.5f)*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var values=new Font(family,size*dpiScale,options.BarFontBold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var titles=new Font("Microsoft YaHei UI",Math.Max(8f,size-2f)*dpiScale,FontStyle.Bold,GraphicsUnit.Pixel))
         {
             var groups=BuildGroups(options);
             var ids=groups.Select(g=>g.Key).ToArray();
@@ -249,7 +254,7 @@ internal sealed class MonitorBar : Form
         if(text!=null&&ReferenceEquals(options,settings)&&(reserved==null||TextWidth(context,text,values)>TextWidth(context,reserved,values)))valueReservations[key]=text;
         return width;
     }
-    private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l");}
+    private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l")+"|"+settings.BarFont+":"+settings.BarFontSize+":"+settings.BarFontBold;}
     private void Register()
     {
         var data=Data();if(Native.SHAppBarMessage(0,ref data)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册顶部停靠栏。请在普通交互桌面会话中启动 SideStrip。");
@@ -341,7 +346,7 @@ internal sealed class MonitorBar : Form
         bool monitorChanged=previous.MonitorId!=next.MonitorId;
         try
         {
-            if(monitorChanged)Unregister();settings=next.Copy();UpdateColors();
+            if(monitorChanged)Unregister();settings=next.Copy();UpdateColors();SetFonts(scale);
             if(monitorChanged)Bounds=new Rectangle(target.Bounds.Left,target.Bounds.Top,target.Bounds.Width,P(36));
             if(!barHidden){if(!registered)Register();else PositionBar();Show();}
             next.Save();

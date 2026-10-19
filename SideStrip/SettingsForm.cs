@@ -42,7 +42,12 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedChoice pageChoice=new SegmentedChoice(new[]{"横条指标","外观","采集"});
     private readonly SegmentedChoice scope=new SegmentedChoice(new[]{"已显示","常用","全部"});
     private readonly SegmentedChoice themeChoice=new SegmentedChoice(new[]{"浅色","深色","跟随系统"});
+    private static readonly float[] BarSizes={11,12,13,13.5f,14,15,16};
     private readonly SegmentedChoice accentChoice=new SegmentedChoice(new[]{"Apple 蓝","Claude 陶土"});
+    private readonly SegmentedChoice barSize=new SegmentedChoice(new[]{"11","12","13","13.5","14","15","16"});
+    private readonly SegmentedChoice barWeight=new SegmentedChoice(new[]{"常规","加粗"});
+    private readonly ThemedComboBox barFont=new ThemedComboBox();
+    private readonly Label fontLabel,sizeLabel,weightLabel;
     private readonly SegmentedChoice intervalChoice=new SegmentedChoice(new[]{"0.5 秒","1 秒","2 秒","5 秒"});
     private readonly ThemedComboBox groupFilter=new ThemedComboBox(),deviceFilter=new ThemedComboBox(),monitor=new ThemedComboBox(),gpu=new ThemedComboBox();
     private readonly TextBox search=new TextBox(),details=new TextBox(),permission=new TextBox();
@@ -130,7 +135,7 @@ internal sealed class SettingsForm : Form
 
         // 横条页: theme, accent, monitor and the live strip preview.
         pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
-        pageDescs[1]=LabelAt(appearancePage,"主题、配色和停靠显示器；更改会即时反映在预览里。",24,56,512,16,smallFont);
+        pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体和停靠显示器；主题与配色即时预览，字体应用后生效。",24,56,512,16,smallFont);
         themeLabel=LabelAt(appearancePage,"主题",24,88,128,32,bodyFont);
         SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",168,88,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
         accentLabel=LabelAt(appearancePage,"配色",24,144,128,32,bodyFont);
@@ -140,10 +145,25 @@ internal sealed class SettingsForm : Form
         ComboAt(appearancePage,monitor,"monitor","停靠显示器",168,240,400);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
-        monitorHint=LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,296,512,32,smallFont);
-        previewHeading=LabelAt(appearancePage,"横条预览",24,336,512,24,bodyFont);
+        monitorHint=LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,272,512,32,smallFont);
+        fontLabel=LabelAt(appearancePage,"数值字体",24,312,128,32,bodyFont);
+        ComboAt(appearancePage,barFont,"barFont","横条数值字体",168,312,400);
+        var families=FontFamily.Families.Select(f=>f.Name).Where(n=>!n.StartsWith("@")).Distinct(StringComparer.Ordinal).OrderBy(n=>n,StringComparer.Ordinal).ToList();
+        if(!families.Contains(current.BarFont,StringComparer.Ordinal))families.Insert(0,current.BarFont);
+        foreach(var family in families)barFont.Items.Add(new Choice(family,family));
+        SelectChoice(barFont,current.BarFont);
+        sizeLabel=LabelAt(appearancePage,"数值字号",24,360,128,32,bodyFont);
+        SegmentAt(appearancePage,barSize,"barSize","横条数值字号",168,360,400,32);
+        barSize.SelectedIndex=Math.Max(0,Array.IndexOf(BarSizes,current.BarFontSize));
+        weightLabel=LabelAt(appearancePage,"数值粗细",24,408,128,32,bodyFont);
+        SegmentAt(appearancePage,barWeight,"barWeight","横条数值粗细",168,408,400,32);
+        barWeight.SelectedIndex=current.BarFontBold?1:0;
+        barFont.SelectionChangeCommitted+=delegate{if(initialized)Changed();};
+        barSize.SelectedIndexChanged+=delegate{if(initialized)Changed();};
+        barWeight.SelectedIndexChanged+=delegate{if(initialized)Changed();};
+        previewHeading=LabelAt(appearancePage,"横条预览",24,456,512,24,bodyFont);
         preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;preview.Colors=colors;
-        preview.SetBounds(P(24),P(392),P(512),P(64));appearancePage.Controls.Add(preview);
+        preview.SetBounds(P(24),P(504),P(512),P(64));appearancePage.Controls.Add(preview);
         previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,0,512,16,smallFont);
         preview.SizeChanged+=delegate{previewCaption.Top=PreviewCaptionTop();};
 
@@ -478,9 +498,15 @@ internal sealed class SettingsForm : Form
         appearanceHint.SetBounds(m,P(200),inner,P(16));
         monitorLabel.SetBounds(m,P(240),labelW,P(32));
         monitor.SetBounds(fieldX,P(240),fieldW,P(32));
-        monitorHint.SetBounds(m,P(296),inner,P(32));
-        previewHeading.SetBounds(m,P(336),inner,P(24));
-        preview.SetBounds(m,P(392),inner,P(64));
+        monitorHint.SetBounds(m,P(272),inner,P(32));
+        fontLabel.SetBounds(m,P(312),labelW,P(32));
+        barFont.SetBounds(fieldX,P(312),fieldW,P(32));
+        sizeLabel.SetBounds(m,P(360),labelW,P(32));
+        barSize.SetBounds(fieldX,P(360),fieldW,P(32));
+        weightLabel.SetBounds(m,P(408),labelW,P(32));
+        barWeight.SetBounds(fieldX,P(408),fieldW,P(32));
+        previewHeading.SetBounds(m,P(456),inner,P(24));
+        preview.SetBounds(m,P(504),inner,P(64));
         previewCaption.SetBounds(m,PreviewCaptionTop(),inner,P(16));
 
         intervalLabel.SetBounds(m,P(88),labelW,P(32));
@@ -1011,11 +1037,13 @@ internal sealed class SettingsForm : Form
     private AppSettings CurrentDraft()
     {
         var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.Accent=AccentChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
+        var fontChoice=barFont.SelectedItem as Choice;next.BarFont=fontChoice==null||string.IsNullOrEmpty(fontChoice.Key)?"Segoe UI":fontChoice.Key;
+        next.BarFontSize=BarSizes[Math.Max(0,Math.Min(BarSizes.Length-1,barSize.SelectedIndex))];next.BarFontBold=barWeight.SelectedIndex==1;
         next.MonitorId=SelectedKey(monitor);next.GpuId=SelectedKey(gpu);return next;
     }
     private bool IsChanged()
     {
-        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
+        var next=CurrentDraft();return next.Theme!=original.Theme||next.Accent!=original.Accent||next.BarFont!=original.BarFont||next.BarFontSize!=original.BarFontSize||next.BarFontBold!=original.BarFontBold||next.MonitorId!=original.MonitorId||next.GpuId!=original.GpuId||next.IntervalMs!=original.IntervalMs||
             !next.MetricIds.SequenceEqual(original.MetricIds)||next.MetricStyles.Count!=original.MetricStyles.Count||next.MetricStyles.Any(p=>!original.MetricStyles.ContainsKey(p.Key)||p.Value.Label!=original.MetricStyles[p.Key].Label||p.Value.Decimals!=original.MetricStyles[p.Key].Decimals);
     }
     private void Changed(){formError=null;UpdatePreview();UpdateStatus();}
