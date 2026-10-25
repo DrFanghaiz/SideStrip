@@ -830,7 +830,8 @@ internal sealed class StripPreview : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g=e.Graphics;g.Clear(Colors==null?BackColor:Colors.Background);
+        // 背景取 BackColor：页面上为页面底色，卡片内由 CardColors 设为 Surface，圆角外不露底色。
+        var g=e.Graphics;g.Clear(BackColor);
         if(Colors==null)return;
         if(layout==null||layout.Width<=0)
         {

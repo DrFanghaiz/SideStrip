@@ -29,14 +29,17 @@ internal sealed class SettingsForm : Form
     private readonly Dictionary<string,List<string>> groupRows=new Dictionary<string,List<string>>(StringComparer.Ordinal);
     private readonly List<string> otherRows=new List<string>();
     private readonly float scale;
-    private readonly Font bodyFont,smallFont,navFont,titleFont;
+    private readonly Font bodyFont,smallFont,navFont,titleFont,groupFont,cardTitleFont,aboutValueFont;
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
     private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
+    private readonly SettingCard mainCard=new SettingCard(),themeCard=new SettingCard(),fontCard=new SettingCard(),previewCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
+    private readonly Panel statusFrame=new Panel();
     private readonly Panel summary=new Panel(),detailPanel=new Panel(),gridHost=new Panel(),legacy=new Panel(),searchFrame=new Panel();
     private readonly Label[] pageTitles=new Label[6],pageDescs=new Label[6];
     private readonly Label layoutPreview=new Label(),resultCount=new Label(),emptyState=new Label(),status=new Label(),discoveryStatus=new Label(),context=new Label();
-    private readonly Label themeLabel,accentLabel,appearanceHint,monitorLabel,monitorHint,previewHeading;
+    private readonly Label themeLabel,accentLabel,monitorLabel;
+    private readonly Label mainNote;
     private readonly Label intervalLabel,gpuLabel,gpuHint,hardwareLabel,permissionHint,collectionNote,detailHint,version;
     private Label previewCaption,searchHint;
     private readonly SegmentedChoice pageChoice=new SegmentedChoice(new[]{"横条指标","外观","采集"});
@@ -88,6 +91,9 @@ internal sealed class SettingsForm : Form
         smallFont=new Font("Microsoft YaHei UI",11*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         navFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         titleFont=new Font("Microsoft YaHei UI",22*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        groupFont=new Font("Microsoft YaHei UI",12*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        cardTitleFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        aboutValueFont=new Font("Microsoft YaHei UI",16*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         Font=bodyFont;colors=Palette.For(current.Theme,current.Accent);
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
 
@@ -140,83 +146,90 @@ internal sealed class SettingsForm : Form
 
         // 横条页: theme, accent, monitor and the live strip preview.
         pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
-        pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体和停靠显示器；主题与配色即时预览，字体应用后生效。",24,56,512,16,smallFont);
-        themeLabel=LabelAt(appearancePage,"主题",24,88,128,32,bodyFont);
-        SegmentAt(appearancePage,themeChoice,"themeChoice","外观主题",168,88,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
-        accentLabel=LabelAt(appearancePage,"配色",24,144,128,32,bodyFont);
-        SegmentAt(appearancePage,accentChoice,"accentChoice","配色主题",168,144,400,32);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
-        appearanceHint=LabelAt(appearancePage,"Apple 蓝为默认，Claude 陶土可选；配色会即时反映在下方预览。",24,200,512,16,smallFont);
-        monitorLabel=LabelAt(appearancePage,"停靠显示器",24,240,128,32,bodyFont);
-        ComboAt(appearancePage,monitor,"monitor","停靠显示器",168,240,400);
+        pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体与停靠屏幕，改动即时预览。",24,56,512,16,smallFont);
+        appearancePage.Controls.Add(Card(themeCard,"主题与配色"));
+        themeLabel=CardLabel(themeCard,"主题");
+        SegmentAt(themeCard,themeChoice,"themeChoice","外观主题",0,0,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
+        accentLabel=CardLabel(themeCard,"配色");
+        SegmentAt(themeCard,accentChoice,"accentChoice","配色主题",0,0,400,32);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
+        appearancePage.Controls.Add(Card(fontCard,"停靠与数值字体"));
+        monitorLabel=CardLabel(fontCard,"停靠显示器");
+        ComboAt(fontCard,monitor,"monitor","停靠显示器",0,0,400);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
         if(monitor.SelectedIndex<0)SelectChoice(monitor,screen.DeviceName);
         if(monitor.SelectedIndex<0&&monitor.Items.Count>0)monitor.SelectedIndex=0;
-        monitorHint=LabelAt(appearancePage,"横条固定在所选屏幕顶部，普通最大化窗口会自动让出空间。\n显示项较多时自动增加行数，隐藏或退出后归还空间。",24,272,512,32,smallFont);
-        fontLabel=LabelAt(appearancePage,"数值字体",24,312,128,32,bodyFont);
-        ComboAt(appearancePage,barFont,"barFont","横条数值字体",168,312,400);
+        fontLabel=CardLabel(fontCard,"数值字体");
+        ComboAt(fontCard,barFont,"barFont","横条数值字体",0,0,400);
         var families=FontFamily.Families.Select(f=>f.Name).Where(n=>!n.StartsWith("@")).Distinct(StringComparer.Ordinal).OrderBy(n=>n,StringComparer.Ordinal).ToList();
         if(!families.Contains(current.BarFont,StringComparer.Ordinal))families.Insert(0,current.BarFont);
         foreach(var family in families)barFont.Items.Add(new Choice(family,family));
         SelectChoice(barFont,current.BarFont);
-        sizeLabel=LabelAt(appearancePage,"数值字号",24,360,128,32,bodyFont);
-        SegmentAt(appearancePage,barSize,"barSize","横条数值字号",168,360,400,32);
+        sizeLabel=CardLabel(fontCard,"数值字号");
+        SegmentAt(fontCard,barSize,"barSize","横条数值字号",0,0,400,32);
         barSize.SelectedIndex=Math.Max(0,Array.IndexOf(BarSizes,current.BarFontSize));
-        weightLabel=LabelAt(appearancePage,"数值粗细",24,408,128,32,bodyFont);
-        SegmentAt(appearancePage,barWeight,"barWeight","横条数值粗细",168,408,400,32);
+        weightLabel=CardLabel(fontCard,"数值粗细");
+        SegmentAt(fontCard,barWeight,"barWeight","横条数值粗细",0,0,400,32);
         barWeight.SelectedIndex=current.BarFontBold?1:0;
         barFont.SelectionChangeCommitted+=delegate{if(initialized)Changed();};
         barSize.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         barWeight.SelectedIndexChanged+=delegate{if(initialized)Changed();};
-        previewHeading=LabelAt(appearancePage,"横条预览",24,456,512,24,bodyFont);
+        appearancePage.Controls.Add(Card(previewCard,"横条预览"));
         preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;preview.Colors=colors;
-        preview.SetBounds(P(24),P(504),P(512),P(64));appearancePage.Controls.Add(preview);
-        previewCaption=LabelAt(appearancePage,"按实际宽度缩放；显示当前读数。",24,0,512,16,smallFont);
-        preview.SizeChanged+=delegate{previewCaption.Top=PreviewCaptionTop();};
+        preview.BackColor=colors.Surface;preview.SetBounds(P(24),P(52),P(400),P(44));previewCard.Controls.Add(preview);
+        previewCaption=LabelAt(previewCard,"按实际宽度缩放；显示当前读数。",0,0,280,18,smallFont);
+        previewCaption.TextAlign=ContentAlignment.MiddleRight;
+        preview.SizeChanged+=delegate{if(initialized)Arrange();};
 
-        // 采集页: interval, default GPU, permission and discovery.
+        // 采集页: interval/default GPU card and the hardware status card.
         pageTitles[4]=LabelAt(collectionPage,"硬件",24,24,320,32,titleFont);pageTitles[4].Name="collectionTitle";
-        pageDescs[4]=LabelAt(collectionPage,"刷新频率、默认显卡与硬件读取权限。",24,56,512,16,smallFont);
-        intervalLabel=LabelAt(collectionPage,"刷新间隔",24,88,128,32,bodyFont);
-        SegmentAt(collectionPage,intervalChoice,"intervalChoice","刷新间隔",168,88,400,32);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
-        gpuLabel=LabelAt(collectionPage,"默认显卡",24,144,128,32,bodyFont);
-        ComboAt(collectionPage,gpu,"gpu","常用 GPU 指标的默认显卡",168,144,400);
+        pageDescs[4]=LabelAt(collectionPage,"采样间隔与硬件读取状态。",24,56,512,16,smallFont);
+        collectionPage.Controls.Add(Card(collectionCard,"采集"));
+        intervalLabel=CardLabel(collectionCard,"刷新间隔");
+        SegmentAt(collectionCard,intervalChoice,"intervalChoice","刷新间隔",0,0,400,32);intervalChoice.SelectedIndex=Array.IndexOf(Intervals,current.IntervalMs);
+        gpuLabel=CardLabel(collectionCard,"默认显卡");
+        ComboAt(collectionCard,gpu,"gpu","常用 GPU 指标的默认显卡",0,0,400);
         gpu.Items.Add(new Choice("","自动选择"));if(current.GpuId.Length!=0)gpu.Items.Add(new Choice(current.GpuId,"已保存显卡 · 暂不可用"));SelectChoice(gpu,current.GpuId);
-        gpuHint=LabelAt(collectionPage,"默认显卡用于常用 GPU 指标。选择设备专属传感器时，始终读取对应设备。",24,200,512,16,smallFont);
-        hardwareLabel=LabelAt(collectionPage,"硬件读取",24,240,128,40,bodyFont);hardwareLabel.TextAlign=ContentAlignment.TopLeft;
-        ReadOnlyAt(collectionPage,permission,"permissionStatus","硬件读取权限",168,240,400,40);
-        permissionHint=LabelAt(collectionPage,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",24,288,512,16,smallFont);
-        ButtonAt(collectionPage,discover,"discover","刷新设备与指标",24,328,176);
+        gpuHint=LabelAt(collectionCard,"默认显卡用于常用 GPU 指标。选择设备专属传感器时，始终读取对应设备。",0,0,400,16,smallFont);
+        collectionPage.Controls.Add(Card(hardwareCard,"硬件状态"));
+        hardwareLabel=CardLabel(hardwareCard,"硬件读取");
+        statusFrame.Name="hardwareStatusFrame";statusFrame.BackColor=colors.Hover;hardwareCard.Controls.Add(statusFrame);
+        statusFrame.Paint+=delegate(object sender,PaintEventArgs e){
+            if(colors==null)return;
+            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+            Ui.Fill(g,colors.Hover,new RectangleF(0,0,statusFrame.Width-1,statusFrame.Height-1),P(8));
+        };
+        ReadOnlyAt(statusFrame,permission,"permissionStatus","硬件读取权限",0,0,100,24);
+        permissionHint=LabelAt(hardwareCard,"启动时由 Windows 请求管理员权限，用于读取温度、频率与功耗。",0,0,400,16,smallFont);
+        ButtonAt(hardwareCard,discover,"discover","刷新设备与指标",0,0,176);
         discover.Click+=delegate{discovering=true;formError=null;UpdateStatus();requestDiscovery();};
-        PlaceLabel(collectionPage,discoveryStatus,"",208,328,360,32,smallFont);discoveryStatus.Name="discoveryStatus";
-        collectionNote=LabelAt(collectionPage,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",24,384,512,16,smallFont);
+        PlaceLabel(hardwareCard,discoveryStatus,"",0,0,200,32,smallFont);discoveryStatus.Name="discoveryStatus";
+        collectionNote=LabelAt(hardwareCard,"未选用的硬件组不持续采样；隐藏横条会暂停周期采样。",0,0,400,16,smallFont);
 
-        // 主界面：启动、托盘与交互行为。
+        // 主界面：常规卡承载启动、托盘与交互行为。
         pageTitles[0]=LabelAt(mainPage,"主界面",24,24,320,32,titleFont);pageTitles[0].Name="mainTitle";
-        pageDescs[0]=LabelAt(mainPage,"启动、托盘与交互行为；应用后立即生效。",24,56,512,16,smallFont);
-        LabelAt(mainPage,"启动",24,88,128,20,bodyFont);
-        autoStartLabel=LabelAt(mainPage,"开机启动",24,120,128,32,bodyFont);
-        SegmentAt(mainPage,autoStartChoice,"autoStart","开机启动",168,120,400,32);
+        pageDescs[0]=LabelAt(mainPage,"程序启动与托盘行为。",24,56,512,16,smallFont);
+        mainPage.Controls.Add(Card(mainCard,"常规"));
+        autoStartLabel=CardLabel(mainCard,"开机启动");
+        SegmentAt(mainCard,autoStartChoice,"autoStart","开机启动",0,0,120,32);
         autoStartChoice.SelectedIndex=current.AutoStart?1:0;
-        LabelAt(mainPage,"托盘与窗口",24,184,160,20,bodyFont);
-        trayIconLabel=LabelAt(mainPage,"显示托盘图标",24,216,128,32,bodyFont);
-        SegmentAt(mainPage,trayIconChoice,"trayIcon","显示托盘图标",168,216,400,32);
+        trayIconLabel=CardLabel(mainCard,"显示托盘图标");
+        SegmentAt(mainCard,trayIconChoice,"trayIcon","显示托盘图标",0,0,120,32);
         trayIconChoice.SelectedIndex=current.ShowTrayIcon?1:0;
-        trayDoubleLabel=LabelAt(mainPage,"双击托盘",24,272,128,32,bodyFont);
-        SegmentAt(mainPage,trayDoubleChoice,"trayDouble","双击托盘动作",168,272,400,32);
+        trayDoubleLabel=CardLabel(mainCard,"托盘双击行为");
+        SegmentAt(mainCard,trayDoubleChoice,"trayDouble","双击托盘动作",0,0,400,32);
         trayDoubleChoice.SelectedIndex=current.TrayDoubleClick;
-        clickThroughLabel=LabelAt(mainPage,"鼠标穿透",24,328,128,32,bodyFont);
-        SegmentAt(mainPage,clickThroughChoice,"clickThrough","鼠标穿透",168,328,400,32);
+        clickThroughLabel=CardLabel(mainCard,"鼠标穿透");
+        SegmentAt(mainCard,clickThroughChoice,"clickThrough","鼠标穿透",0,0,120,32);
         clickThroughChoice.SelectedIndex=current.ClickThrough?1:0;
-        LabelAt(mainPage,"置顶",24,384,128,32,bodyFont);LabelAt(mainPage,"始终置顶（AppBar）",168,384,400,32,smallFont);
-        LabelAt(mainPage,"开启鼠标穿透后横条不接收鼠标；可从托盘菜单关闭。穿透时强制保留托盘图标。",24,440,512,32,smallFont);
+        mainNote=LabelAt(mainCard,"开启鼠标穿透时托盘图标保持可见，隐藏横条会自动恢复托盘。",0,0,400,16,smallFont);
         autoStartChoice.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         trayIconChoice.SelectedIndexChanged+=delegate{if(initialized){if(trayIconChoice.SelectedIndex==0&&clickThroughChoice.SelectedIndex==1)clickThroughChoice.SelectedIndex=0;Changed();}};
         trayDoubleChoice.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         clickThroughChoice.SelectedIndexChanged+=delegate{if(initialized){if(clickThroughChoice.SelectedIndex==1&&trayIconChoice.SelectedIndex==0)trayIconChoice.SelectedIndex=1;Changed();}};
 
         pageTitles[3]=LabelAt(thresholdPage,"阈值",24,24,320,32,titleFont);pageTitles[3].Name="thresholdTitle";
-        pageDescs[3]=LabelAt(thresholdPage,"为数值指标设置警告与严重阈值；显示 — 表示未设置。",24,56,512,16,smallFont);
+        pageDescs[3]=LabelAt(thresholdPage,"为数值型指标设置警告与严重阈值，超出后横条数值按档位变色。",24,56,512,16,smallFont);
         ConfigureThresholdGrid();
         thresholdGrid.Name="thresholdGrid";thresholdPage.Controls.Add(thresholdGrid);
         thresholdGrid.CellEndEdit+=ThresholdEdited;
@@ -225,12 +238,11 @@ internal sealed class SettingsForm : Form
 
         pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
         pageDescs[5]=LabelAt(aboutPage,"版本、数据来源与设计参考。",24,56,512,16,smallFont);
-        LabelAt(aboutPage,"版本",24,88,128,20,bodyFont);LabelAt(aboutPage,"v2.0（开发中）",280,88,256,20,smallFont);
-        LabelAt(aboutPage,"运行时",24,128,128,20,bodyFont);LabelAt(aboutPage,".NET Framework 4.x",280,128,256,20,smallFont);
-        LabelAt(aboutPage,"数据来源",24,168,128,20,bodyFont);LabelAt(aboutPage,"LibreHardwareMonitor · Windows PDH",280,168,256,20,smallFont);
-        LabelAt(aboutPage,"设计参考",24,208,128,20,bodyFont);LabelAt(aboutPage,"Apple HIG · Claude Design System · LiteMonitor",280,208,320,20,smallFont);
-        LabelAt(aboutPage,"许可",24,248,128,20,bodyFont);LabelAt(aboutPage,"内部构建，未发布",280,248,256,20,smallFont);
-        LabelAt(aboutPage,"SideStrip · 副屏性能监控",24,296,320,20,smallFont);
+        aboutPage.Controls.Add(Card(aboutCard,null));
+        LabelAt(aboutCard,"版本",24,24,144,40,bodyFont);LabelAt(aboutCard,"v2.0",184,24,320,40,aboutValueFont);
+        LabelAt(aboutCard,"运行时",24,64,144,40,bodyFont);LabelAt(aboutCard,".NET Framework 4.x",184,64,360,40,smallFont);
+        LabelAt(aboutCard,"数据来源",24,104,144,40,bodyFont);LabelAt(aboutCard,"LibreHardwareMonitor · Windows PDH",184,104,360,40,smallFont);
+        LabelAt(aboutCard,"设计参考",24,144,144,40,bodyFont);LabelAt(aboutCard,"Apple HIG · Claude Design System · LiteMonitor",184,144,360,40,smallFont);
 
         // Fixed action bar shared by all pages.
         ButtonAt(actionBar,more,"barMenu","更多",24,16,64);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
@@ -320,6 +332,10 @@ internal sealed class SettingsForm : Form
     {choice.Name=name;choice.AccessibleName=accessible;choice.Font=bodyFont;choice.ScaleFactor=scale;choice.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(choice);}
     private void ReadOnlyAt(Control parent,TextBox box,string name,string accessible,int x,int y,int width,int height)
     {box.Name=name;box.AccessibleName=accessible;box.Font=smallFont;box.Multiline=true;box.ReadOnly=true;box.BorderStyle=BorderStyle.None;box.ScrollBars=ScrollBars.Vertical;box.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(box);}
+    private SettingCard Card(SettingCard card,string title)
+    {card.CardTitle=title;card.Colors=colors;card.ScaleFactor=scale;card.TitleFont=cardTitleFont;return card;}
+    private Label CardLabel(SettingCard card,string text)
+    {var label=new Label();label.Text=text;label.Font=bodyFont;label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.SetBounds(P(24),P(88),P(144),P(40));card.Controls.Add(label);return label;}
 
     private void BuildGroupRows()
     {
@@ -519,41 +535,80 @@ internal sealed class SettingsForm : Form
         resetStyle.SetBounds(P(8),P(88),P(160),P(32));
         detailHint.SetBounds(P(176),P(96),Math.Max(P(64),inner-P(176)-P(8)),P(16));
 
-        int labelW=P(128),fieldX=P(168),fieldW=Math.Max(P(160),pageW-P(192));
-        autoStartLabel.SetBounds(m,P(120),labelW,P(32));autoStartChoice.SetBounds(fieldX,P(120),fieldW,P(32));
-        trayIconLabel.SetBounds(m,P(216),labelW,P(32));trayIconChoice.SetBounds(fieldX,P(216),fieldW,P(32));
-        trayDoubleLabel.SetBounds(m,P(272),labelW,P(32));trayDoubleChoice.SetBounds(fieldX,P(272),fieldW,P(32));
-        clickThroughLabel.SetBounds(m,P(328),labelW,P(32));clickThroughChoice.SetBounds(fieldX,P(328),fieldW,P(32));
-        themeLabel.SetBounds(m,P(88),labelW,P(32));
-        themeChoice.SetBounds(fieldX,P(88),fieldW,P(32));
-        accentLabel.SetBounds(m,P(144),labelW,P(32));
-        accentChoice.SetBounds(fieldX,P(144),fieldW,P(32));
-        appearanceHint.SetBounds(m,P(200),inner,P(16));
-        monitorLabel.SetBounds(m,P(240),labelW,P(32));
-        monitor.SetBounds(fieldX,P(240),fieldW,P(32));
-        monitorHint.SetBounds(m,P(272),inner,P(32));
-        fontLabel.SetBounds(m,P(312),labelW,P(32));
-        barFont.SetBounds(fieldX,P(312),fieldW,P(32));
-        sizeLabel.SetBounds(m,P(360),labelW,P(32));
-        barSize.SetBounds(fieldX,P(360),fieldW,P(32));
-        weightLabel.SetBounds(m,P(408),labelW,P(32));
-        barWeight.SetBounds(fieldX,P(408),fieldW,P(32));
-        thresholdGrid.SetBounds(m,P(88),inner,P(464));
-        previewHeading.SetBounds(m,P(456),inner,P(24));
-        preview.SetBounds(m,P(504),inner,P(64));
-        previewCaption.SetBounds(m,PreviewCaptionTop(),inner,P(16));
+        int pad=P(24),rowH=P(40),ctrlH=P(32),cardGap=P(16),contentTop=P(80);
+        int labelW=P(144),fieldOff=P(160),noteGap=P(4);
+        int fieldW=Math.Max(P(160),inner-pad-fieldOff-pad);
+        int toggleW=P(120),rowMid=(rowH-ctrlH)/2;
 
-        intervalLabel.SetBounds(m,P(88),labelW,P(32));
-        intervalChoice.SetBounds(fieldX,P(88),fieldW,P(32));
-        gpuLabel.SetBounds(m,P(144),labelW,P(32));
-        gpu.SetBounds(fieldX,P(144),fieldW,P(32));
-        gpuHint.SetBounds(m,P(200),inner,P(16));
-        hardwareLabel.SetBounds(m,P(240),labelW,P(40));
-        permission.SetBounds(fieldX,P(240),fieldW,P(40));
-        permissionHint.SetBounds(m,P(288),inner,P(16));
-        discover.SetBounds(m,P(328),P(176),P(32));
-        discoveryStatus.SetBounds(P(208),P(328),Math.Max(P(64),pageW-P(232)),P(32));
-        collectionNote.SetBounds(m,P(384),inner,P(16));
+        // 主界面：一张常规卡。
+        mainCard.SetBounds(m,contentTop,inner,0);
+        int cy=mainCard.HeaderHeight();
+        autoStartLabel.SetBounds(pad,cy,labelW,rowH);
+        autoStartChoice.SetBounds(inner-pad-toggleW,cy+rowMid,toggleW,ctrlH);cy+=rowH;
+        trayIconLabel.SetBounds(pad,cy,labelW,rowH);
+        trayIconChoice.SetBounds(inner-pad-toggleW,cy+rowMid,toggleW,ctrlH);cy+=rowH;
+        trayDoubleLabel.SetBounds(pad,cy,labelW,rowH);
+        trayDoubleChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        clickThroughLabel.SetBounds(pad,cy,labelW,rowH);
+        clickThroughChoice.SetBounds(inner-pad-toggleW,cy+rowMid,toggleW,ctrlH);cy+=rowH;
+        mainNote.SetBounds(pad,cy+noteGap,inner-2*pad,P(16));
+        mainCard.SetBounds(m,contentTop,inner,cy+noteGap+P(16)+pad);
+
+        // 横条：主题与配色、停靠与数值字体、横条预览三张卡。
+        int ay=contentTop;
+        themeCard.SetBounds(m,ay,inner,0);
+        cy=themeCard.HeaderHeight();
+        themeLabel.SetBounds(pad,cy,labelW,rowH);
+        themeChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        accentLabel.SetBounds(pad,cy,labelW,rowH);
+        accentChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        themeCard.SetBounds(m,ay,inner,cy+pad);
+        ay+=themeCard.Height+cardGap;
+        fontCard.SetBounds(m,ay,inner,0);
+        cy=fontCard.HeaderHeight();
+        monitorLabel.SetBounds(pad,cy,labelW,rowH);
+        monitor.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        fontLabel.SetBounds(pad,cy,labelW,rowH);
+        barFont.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        sizeLabel.SetBounds(pad,cy,labelW,rowH);
+        barSize.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        weightLabel.SetBounds(pad,cy,labelW,rowH);
+        barWeight.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        fontCard.SetBounds(m,ay,inner,cy+pad);
+        ay+=fontCard.Height+cardGap;
+        previewCard.SetBounds(m,ay,inner,0);
+        cy=previewCard.HeaderHeight();
+        preview.SetBounds(pad,cy,inner-2*pad,preview.Height);
+        previewCaption.SetBounds(inner-pad-P(280),pad,P(280),P(18));
+        previewCard.SetBounds(m,ay,inner,Math.Min(cy+preview.Height+pad,pageH-ay));
+
+        thresholdGrid.SetBounds(m,P(88),inner,P(464));
+
+        // 硬件：采集与硬件状态两张卡。
+        int hy=contentTop;
+        collectionCard.SetBounds(m,hy,inner,0);
+        cy=collectionCard.HeaderHeight();
+        intervalLabel.SetBounds(pad,cy,labelW,rowH);
+        intervalChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        gpuLabel.SetBounds(pad,cy,labelW,rowH);
+        gpu.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        gpuHint.SetBounds(pad,cy+noteGap,inner-2*pad,P(16));cy+=noteGap+P(16);
+        collectionCard.SetBounds(m,hy,inner,cy+pad);
+        hy+=collectionCard.Height+cardGap;
+        hardwareCard.SetBounds(m,hy,inner,0);
+        cy=hardwareCard.HeaderHeight();
+        hardwareLabel.SetBounds(pad,cy,labelW,rowH);
+        statusFrame.SetBounds(pad+fieldOff,cy+rowMid,inner-pad-(pad+fieldOff),P(40));
+        permission.SetBounds(P(12),P(8),Math.Max(P(40),statusFrame.Width-P(24)),P(24));
+        cy+=rowH;
+        permissionHint.SetBounds(pad,cy+noteGap,inner-2*pad,P(16));cy+=noteGap+P(16)+noteGap;
+        discover.SetBounds(inner-pad-P(176),cy,P(176),ctrlH);
+        discoveryStatus.SetBounds(pad,cy,Math.Max(P(64),inner-2*pad-P(176)-P(16)),ctrlH);
+        cy+=ctrlH+noteGap;
+        collectionNote.SetBounds(pad,cy,inner-2*pad,P(16));cy+=P(16);
+        hardwareCard.SetBounds(m,hy,inner,cy+pad);
+
+        aboutCard.SetBounds(m,contentTop,inner,P(208));
         UpdateGridColumnWidth();
         ThemeGridScrollbars();
     }
@@ -700,9 +755,8 @@ internal sealed class SettingsForm : Form
         if(header==null)return;
         var bounds=new Rectangle(0,e.RowBounds.Y,e.RowBounds.Width,e.RowBounds.Height);
         using(var brush=new SolidBrush(colors.Hover))e.Graphics.FillRectangle(brush,bounds);
-        Color color=header.Group==OtherGroup?colors.Muted:colors.Ink;
-        TextRenderer.DrawText(e.Graphics,GroupText(header.Group,header.Count),bodyFont,
-            new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(16),bounds.Height),color,
+        TextRenderer.DrawText(e.Graphics,GroupText(header.Group,header.Count),groupFont,
+            new Rectangle(bounds.X+P(8),bounds.Y,bounds.Width-P(16),bounds.Height),colors.Muted,
             TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
     }
 
@@ -837,7 +891,7 @@ internal sealed class SettingsForm : Form
         int index=grid.Rows.Add();var row=grid.Rows[index];
         row.Tag=new GroupHeaderInfo(group,count);row.Height=P(32);row.ReadOnly=true;
         row.DefaultCellStyle.BackColor=colors.Hover;row.DefaultCellStyle.SelectionBackColor=colors.Hover;
-        row.DefaultCellStyle.ForeColor=colors.Ink;row.DefaultCellStyle.SelectionForeColor=colors.Ink;
+        row.DefaultCellStyle.ForeColor=colors.Muted;row.DefaultCellStyle.SelectionForeColor=colors.Muted;
         foreach(DataGridViewCell cell in row.Cells)cell.ReadOnly=true;
     }
     private void AddMetricRow(string id)
@@ -1095,6 +1149,8 @@ internal sealed class SettingsForm : Form
         thresholdGrid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
         thresholdGrid.DefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
         thresholdGrid.ColumnHeadersDefaultCellStyle.Padding=new Padding(P(8),0,P(8),0);
+        thresholdGrid.Font=bodyFont;
+        thresholdGrid.CellPainting+=ThresholdCellPainting;
         thresholdGrid.Columns.AddRange(new DataGridViewColumn[]{
             new DataGridViewTextBoxColumn{Name="thresholdMetric",HeaderText="指标",ReadOnly=true,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=P(160),SortMode=DataGridViewColumnSortMode.NotSortable},
             new DataGridViewTextBoxColumn{Name="thresholdWarn",HeaderText="警告",Width=P(96),SortMode=DataGridViewColumnSortMode.NotSortable},
@@ -1122,6 +1178,17 @@ internal sealed class SettingsForm : Form
         finally{updating=false;}
     }
     private static string ThresholdText(double value){return value>0?value.ToString("0.##"):"—";}
+    // 未设置的阈值统一画成 11px Muted 的“—”，与站点其余说明文字一致。
+    private void ThresholdCellPainting(object sender,DataGridViewCellPaintingEventArgs e)
+    {
+        if(e.RowIndex<0||e.ColumnIndex<1||colors==null)return;
+        if(Convert.ToString(e.Value)!="—")return;
+        e.PaintBackground(e.ClipBounds,true);
+        e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);
+        TextRenderer.DrawText(e.Graphics,"—",smallFont,e.CellBounds,colors.Muted,
+            TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
+        e.Paint(e.ClipBounds,DataGridViewPaintParts.Focus);e.Handled=true;
+    }
     private void ThresholdEdited(object sender,DataGridViewCellEventArgs e)
     {
         if(updating||e.RowIndex<0||e.ColumnIndex<1)return;
@@ -1157,13 +1224,6 @@ internal sealed class SettingsForm : Form
         previewCaption.Text=preview.RenderScale>0
             ?"按实际宽度缩放 "+(int)Math.Round(preview.RenderScale*100)+"%；显示当前读数。"
             :"选择指标后显示横条预览。";
-        previewCaption.Top=PreviewCaptionTop();
-    }
-    private int PreviewCaptionTop()
-    {
-        int step=P(8);
-        int rounded=((preview.Height+step-1)/step)*step;
-        return preview.Top+rounded+P(8);
     }
     private Screen SelectedScreen()
     {
@@ -1185,7 +1245,10 @@ internal sealed class SettingsForm : Form
     {
         if(!initialized)return;
         discover.Enabled=!discovering;discover.Text=discovering?"正在发现…":"刷新设备与指标";
-        discoveryStatus.Text=discovering?"正在发现设备与传感器…":"指标库 "+catalogue.Count+" 项。连接设备后可在此刷新。";
+        // 采集错误（发现超时/采样暂停）原样显示在硬件状态卡内，用 Warning 色提示。
+        string hardwareError=lastMessage!=null&&(lastMessage.Contains("超时")||lastMessage.StartsWith("采集已暂停",StringComparison.Ordinal))?lastMessage:null;
+        discoveryStatus.Text=discovering?"正在发现设备与传感器…":hardwareError??("指标库 "+catalogue.Count+" 项。连接设备后可在此刷新。");
+        discoveryStatus.ForeColor=hardwareError!=null?colors.Warning:colors.Muted;
         bool changed=IsChanged()||grid.IsCurrentCellDirty;applyButton.Enabled=changed&&selectedIds.Count!=0;done.Enabled=selectedIds.Count!=0;
         string label=formError??(changed?"有未应用的更改":"已应用");
         status.Text="● "+label;
@@ -1230,7 +1293,7 @@ internal sealed class SettingsForm : Form
         thresholdGrid.EnableHeadersVisualStyles=false;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
-        permission.BackColor=colors.Background;permission.ForeColor=colors.Ink;
+        foreach(var card in new[]{mainCard,themeCard,fontCard,previewCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
         hoverRow=-1;
         foreach(DataGridViewRow row in grid.Rows)
         {
@@ -1238,7 +1301,7 @@ internal sealed class SettingsForm : Form
             if(IsGroupRow(row))
             {
                 row.DefaultCellStyle.BackColor=colors.Hover;row.DefaultCellStyle.SelectionBackColor=colors.Hover;
-                row.DefaultCellStyle.ForeColor=colors.Ink;row.DefaultCellStyle.SelectionForeColor=colors.Ink;
+                row.DefaultCellStyle.ForeColor=colors.Muted;row.DefaultCellStyle.SelectionForeColor=colors.Muted;
             }
         }
         // Read-only text uses the native scrollbar; ask uxtheme for the dark variant instead of leaving a white bar in dark mode.
@@ -1255,8 +1318,23 @@ internal sealed class SettingsForm : Form
             var button=control as ActionButton;if(button!=null)button.Colors=colors;
             var segment=control as SegmentedChoice;if(segment!=null)segment.Colors=colors;
             var nav=control as NavItem;if(nav!=null)nav.Colors=colors;
+            var card=control as SettingCard;if(card!=null)card.Colors=colors;
             ApplyColors(control);
         }
+    }
+    // 卡内子控件一律落在 Surface 上（卡片底色），不再使用页面 Background。
+    private void CardColors(SettingCard card)
+    {
+        card.Colors=colors;card.Invalidate();
+        foreach(Control child in card.Controls)
+        {
+            child.BackColor=colors.Surface;
+            if(child is Label)child.ForeColor=child.Font==smallFont?colors.Muted:colors.Ink;
+            var button=child as ActionButton;if(button!=null)button.Colors=colors;
+            var segment=child as SegmentedChoice;if(segment!=null)segment.Colors=colors;
+            if(child==statusFrame){statusFrame.BackColor=colors.Hover;permission.BackColor=colors.Hover;permission.ForeColor=colors.Ink;}
+        }
+        if(card==aboutCard)foreach(Control child in aboutCard.Controls)if(child is Label&&child.Font==bodyFont)child.ForeColor=colors.Muted;
     }
     private void DragWindow(object sender,MouseEventArgs e)
     {if(e.Button!=MouseButtons.Left)return;Native.ReleaseCapture();Native.SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}
@@ -1264,7 +1342,7 @@ internal sealed class SettingsForm : Form
     protected override void WndProc(ref Message message)
     {if(message.Msg==0x1A&&colors!=null&&themeChoice.SelectedIndex==2)ApplyPalette();base.WndProc(ref message);}
     protected override void Dispose(bool disposing)
-    {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();navFont.Dispose();titleFont.Dispose();}}
+    {base.Dispose(disposing);if(disposing){tips.Dispose();bodyFont.Dispose();smallFont.Dispose();navFont.Dispose();titleFont.Dispose();groupFont.Dispose();cardTitleFont.Dispose();aboutValueFont.Dispose();}}
     private sealed class Choice
     {public readonly string Key,Caption;public Choice(string key,string caption){Key=key;Caption=caption;}public override string ToString(){return Caption;}}
 }
@@ -1322,4 +1400,38 @@ internal sealed class NavItem : Control
         if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
     }
     protected override void Dispose(bool disposing){if(disposing)hover.Dispose();base.Dispose(disposing);}
+}
+
+// v2.1 设置页卡片容器：Surface 圆角 10 DIP、1px Line 发丝边框、无阴影；内边距 24 DIP。
+// 可选卡头：13 Bold Ink 标题（+可选 11 Muted 说明），标题到内容间距 10 DIP；深浅色全部来自 Palette。
+internal sealed class SettingCard : Control
+{
+    public Palette Colors;
+    public float ScaleFactor=1;
+    public string CardTitle;
+    public Font TitleFont;
+    public SettingCard()
+    {
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+        TabStop=false;
+    }
+    private int Pad{get{return (int)Math.Round(24*ScaleFactor);}}
+    // 卡头总高度：上内边距 + 标题行 + 标题到内容的间距；无标题时为 0。
+    public int HeaderHeight()
+    {
+        if(string.IsNullOrEmpty(CardTitle))return 0;
+        return Pad+(int)Math.Round(18*ScaleFactor)+(int)Math.Round(10*ScaleFactor);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(Colors==null){base.OnPaint(e);return;}
+        var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
+        var bounds=new RectangleF(0,0,Width-1,Height-1);
+        Ui.Fill(g,Colors.Surface,bounds,10*ScaleFactor);
+        using(var path=Ui.Round(bounds,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
+        int pad=Pad,titleH=(int)Math.Round(18*ScaleFactor);
+        if(!string.IsNullOrEmpty(CardTitle))
+            TextRenderer.DrawText(g,CardTitle,TitleFont??Font,new Rectangle(pad,pad,Width-2*pad,titleH),Colors.Ink,
+                TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis);
+    }
 }
