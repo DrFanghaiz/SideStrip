@@ -1,6 +1,6 @@
 # SideStrip v2.0 原生界面设计系统
 
-本文件对应 `Appearance.cs`、`SettingsForm.cs`、`SideStrip.cs`、`StripLayout.cs` 与指标目录的当前实现。机器可读版本为 `.impeccable/design.json`；源码是行为和数值的最终依据。
+本文件对应 `Appearance.cs`、`SettingsForm.cs`、`SideStrip.cs`、`StripLayout.cs` 与指标目录的当前实现；源码是行为和数值的最终依据。
 
 ## 当前方向
 
@@ -8,7 +8,7 @@
 
 默认使用 Apple 系统蓝配色（近中性灰表面 + 系统蓝），可在“横条 > 配色”切换为对齐 [open-claude-ui](https://github.com/Caho1/open-claude-ui) CDS 的 Claude 陶土配色。两套共用同一结构规则：1 px 发丝环、双层微光阴影、1.5 DIP 聚焦环加柔和光晕、8/10 圆角阶梯；层级靠字重、留白和极轻阴影，不使用装饰渐变，交互反馈 220 ms、先快后慢且可中断。
 
-`designs/index.html`、`designs/review.md` 是 **v0.3 三案评审的历史参考**。当时 B · Control Center 的主观评分为 90/100，不能当作当前版本的设计评分、测试结果或几何规格。当前界面保留其克制的配色和标准控件语义，已替换旧的 72 DIP 横条与单页设置。v0.6 时期实际下载运行官方 LiteMonitor v1.3.6，并经用户辅助查看设置、监控分组和任务栏横条已启用列表，属历史借鉴；下载及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`。自动输入不能控制其管理员 UI，未完成所有交互的自动实测；这里只借鉴交互设计，未复制源码或迁移全部功能。
+早期 v0.3 三案评审稿已从工作区移除（可从 git 历史找回），当时的评分与几何规格不代表当前版本。当前界面保留其克制的配色和标准控件语义，已替换旧的 72 DIP 横条与单页设置。v0.6 时期实际下载运行官方 LiteMonitor v1.3.6，并经用户辅助查看设置、监控分组和任务栏横条已启用列表，属历史借鉴；下载及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`。自动输入不能控制其管理员 UI，未完成所有交互的自动实测；这里只借鉴交互设计，未复制源码或迁移全部功能。
 
 运行界面使用 WinForms/GDI+ 与系统字体，没有 WebView、背景模糊、下载字体或持续装饰动画。
 

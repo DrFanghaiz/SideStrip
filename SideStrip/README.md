@@ -61,10 +61,10 @@
 
 `build.ps1` 使用 `/win32manifest` 将 `app.manifest`（版本 **2.0.0.0**）编入 EXE。运行环境仍是 Windows 自带 .NET Framework x64、WinForms/GDI+，没有 WebView、Electron 或额外前端运行时。`.vendor/LibreHardwareMonitor-0.9.6` 保留固定版本运行库、来源和许可证。
 
-当前定向检查共两项：`verification/v0.6/settings-checks.ps1 -Run` 覆盖 **10 项设置 UI**（同源码合成界面，不启动采集器、不注册 AppBar、不写用户配置）；`verification/v0.4.1/compact-checks.ps1 -Run` 覆盖 **8 项横条紧凑布局**，需要真实 144 DPI 副屏。`verification/` 各版本报告为历史归档：v0.6 报告的 **47 通过 / 0 失败 / 0 跳过** 总计数对应 v0.6 构建，不代表 v2.0；v0.4、v0.4.1、v0.5 保留历史报告和回归检查。
+当前定向检查共两项：`verification/v0.6/settings-checks.ps1 -Run` 覆盖 **10 项设置 UI**（同源码合成界面，不启动采集器、不注册 AppBar、不写用户配置）；`verification/v0.4.1/compact-checks.ps1 -Run` 覆盖 **8 项横条紧凑布局**，需要真实 144 DPI 副屏。`verification/` 仅保留当前两项检查及其证据；早期版本（v0.2–v0.4）的报告已从工作区移除，历史版本见 git 记录。
 
-`designs/index.html` 与 `designs/review.md` 是 **v0.3** 三案评审，旧稿的 72 DIP 横条、单页设置和趋势图不代表当前实现。曾参考官方 LiteMonitor v1.3.6 的交互设计（下载来源及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`），未复制其源码。
+早期 v0.3 三案评审稿已移除（仍可从 git 历史找回），其 72 DIP 横条与单页设置不代表当前实现。曾参考官方 LiteMonitor v1.3.6 的交互设计（下载来源及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`），未复制其源码。
 
-F11/视频全屏、独占游戏全屏、未测试硬件、多种 DPI 切换、热插拔和长期稳定性不作已验证承诺。界面规范见 `DESIGN.md` 与 `.impeccable/design.json`。
+F11/视频全屏、独占游戏全屏、未测试硬件、多种 DPI 切换、热插拔和长期稳定性不作已验证承诺。界面规范见 `DESIGN.md`。
 
 参考：[Windows AppBar](https://learn.microsoft.com/en-us/windows/win32/shell/application-desktop-toolbars)、[LibreHardwareMonitor 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6)、[Windows PDH](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhaddenglishcounterw)。
