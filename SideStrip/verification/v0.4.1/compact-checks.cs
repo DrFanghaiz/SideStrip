@@ -85,17 +85,26 @@ internal static class CompactChecks
                     SetValue("app.cpu", 100);
                     CheckValueBox("app.cpu", Width("app.cpu"));
                 });
-                Check("long_value_expands_once_without_shrinking", delegate {
+                Check("long_value_expands_once_and_falls_back_to_reserve", delegate {
                     Reset();
                     int baseline = Width("memory.used");
                     SetValue("memory.used", 123456.7);
                     int expanded = Width("memory.used");
                     Assert(expanded > baseline, "A value wider than the reserve did not expand the production cell.");
                     CheckValueBox("memory.used", expanded);
-                    foreach (double value in new[] { 1d, 31.8, 99999.9, 2d })
+                    // v2.0 reservation semantics: the exemplar follows the last real value instead of the
+                    // historic maximum, so the cell falls back to the reserve once a shorter value is
+                    // recorded and must stay there instead of oscillating. The first measure lets the
+                    // production cell record the shorter text into its reservation state.
+                    SetValue("memory.used", 1d);
+                    Width("memory.used");
+                    SetValue("memory.used", 1d);
+                    int fellBack = Width("memory.used");
+                    Assert(fellBack == baseline, "Cell width did not fall back to the reserve after a shorter value.");
+                    foreach (double value in new[] { 31.8, 99999.9, 2d })
                     {
                         SetValue("memory.used", value);
-                        Assert(Width("memory.used") == expanded, "Cell width oscillated down after a shorter value.");
+                        Assert(Width("memory.used") == fellBack, "Cell width oscillated after falling back.");
                     }
                     Assert(reservations.Count == 1 && reservations.ContainsKey("memory.used"), "The retained width state must be one exemplar for this metric.");
                 });

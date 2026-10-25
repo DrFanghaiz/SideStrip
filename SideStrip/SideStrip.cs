@@ -53,7 +53,12 @@ internal static class Program
                     ? Screen.AllScreens.FirstOrDefault(s => !s.Primary)
                     : Screen.AllScreens.FirstOrDefault(s => s.DeviceName == settings.MonitorId);
                 if (screen == null)
-                    throw new InvalidOperationException("未检测到所选副屏。请连接副屏并使用扩展显示模式。设置文件：" + AppSettings.FilePath);
+                {
+                    // 所选副屏拔出或配置过期时回退到可用屏幕，而不是拒绝启动。
+                    screen = Screen.AllScreens.FirstOrDefault(s => !s.Primary) ?? Screen.PrimaryScreen;
+                    if (screen == null)
+                        throw new InvalidOperationException("未检测到可用显示器。设置文件：" + AppSettings.FilePath);
+                }
                 settings.MonitorId = screen.DeviceName;
                 using (var bar = new MonitorBar(screen, settings, args.Contains("--settings"))) Application.Run(bar);
             }
@@ -98,6 +103,8 @@ internal sealed class MonitorBar : Form
     private string hardwareKey,samplingError,layoutError,layoutSignature="",hoveredId;
     private string permissionStatus="等待检查硬件读取权限…";
     private int revision,retryRevision,discoveryRequest=1,completedDiscovery;
+    private DateTime discoveryStartedUtc=DateTime.UtcNow;
+    private readonly System.Windows.Forms.Timer discoveryWatchdog=new System.Windows.Forms.Timer();
     private bool registered,positioning,fullscreen,barHidden,closingRequested,resourcesDisposed,discovering=true;
     private bool openSettingsOnStart;
     private float scale=1;
@@ -132,6 +139,9 @@ internal sealed class MonitorBar : Form
         };
         tray.DoubleClick+=delegate{if(settings.TrayDoubleClick==1)ToggleVisibility();else OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
+        // 采集线程若卡死在驱动调用上不会有任何完成事件，看门狗负责把界面从
+        // “正在发现…”里解放出来并允许用户重试。
+        discoveryWatchdog.Interval=5000;discoveryWatchdog.Tick+=DiscoveryWatchdogTick;discoveryWatchdog.Start();
         SetFonts(1);UpdateColors();
     }
     protected override bool ShowWithoutActivation{get{return true;}}
@@ -180,8 +190,11 @@ internal sealed class MonitorBar : Form
         if(current.TryGetValue(item.Id,out live))
         {
             string text=MetricCatalog.Format(live,style);int actualWidth=TextWidth(context,text,values);
-            // One width exemplar per precision. Draft previews never mutate the running strip.
-            if(actualWidth>valueWidth){if(ReferenceEquals(options,settings))valueReservations[key]=text;valueWidth=actualWidth;}
+            // Reservation follows the last real value instead of the historic maximum, so a
+            // rare peak no longer widens the bar until restart. Draft previews never mutate
+            // the running strip.
+            if(ReferenceEquals(options,settings))valueReservations[key]=text;
+            if(actualWidth>valueWidth)valueWidth=actualWidth;
         }
         return NameWidth(context,named,labels,dpiScale)+valueWidth+(int)Math.Round(2*dpiScale)+2*(int)Math.Round(4*dpiScale);
     }
@@ -264,7 +277,7 @@ internal sealed class MonitorBar : Form
         else width=TextWidth(context,MetricCatalog.Reserve(item,style),values);
         string reserved;
         if(valueReservations.TryGetValue(key,out reserved))width=Math.Max(width,TextWidth(context,reserved,values));
-        if(text!=null&&ReferenceEquals(options,settings)&&(reserved==null||TextWidth(context,text,values)>TextWidth(context,reserved,values)))valueReservations[key]=text;
+        if(text!=null&&ReferenceEquals(options,settings))valueReservations[key]=text;
         return width;
     }
     private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l")+"|"+settings.BarFont+":"+settings.BarFontSize+":"+settings.BarFontBold;}
@@ -276,7 +289,16 @@ internal sealed class MonitorBar : Form
     private void PositionBar()
     {
         if(!registered||positioning)return;
-        var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==settings.MonitorId);if(screen==null){Close();return;}
+        var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==settings.MonitorId);
+        if(screen==null)
+        {
+            // 所选显示器中途断开：临时停靠到可用屏幕并提示，不改写持久化的 MonitorId，
+            // 副屏重新接好后下次启动仍回到原位。
+            screen=Screen.AllScreens.FirstOrDefault(s=>!s.Primary)??Screen.PrimaryScreen;
+            if(screen==null){Close();return;}
+            settings.MonitorId=screen.DeviceName;
+            if(tray!=null)tray.ShowBalloonTip(4000,"SideStrip","所选显示器已断开，横条临时停靠到当前可用屏幕。",ToolTipIcon.Info);
+        }
         positioning=true;
         try
         {
@@ -288,6 +310,8 @@ internal sealed class MonitorBar : Form
             Native.SHAppBarMessage(3,ref data);var r=data.Bounds;
             if(r.Right-r.Left!=next.Width||r.Bottom-r.Top!=next.Height)throw new ArgumentException("Windows 分配的停靠空间发生变化，未能完整显示所有指标。请减少指标或更换显示器后重试。");
             if(!Native.SetWindowPos(Handle,new IntPtr(fullscreen?-2:-1),r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,0x10))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法定位顶部停靠栏。");
+            var liveIds=new HashSet<string>(settings.MetricIds,StringComparer.Ordinal);
+            foreach(var stale in valueReservations.Keys.Where(k=>!liveIds.Contains(k.Split('|')[0])).ToList())valueReservations.Remove(stale);
             layout=next;layoutGroups=pendingGroups??layoutGroups;layoutSignature=Signature();layoutError=null;
             preferences.SetBounds(ClientSize.Width-P(64),P(4),P(28),P(28));more.SetBounds(ClientSize.Width-P(32),P(4),P(28),P(28));
             preferences.ScaleFactor=more.ScaleFactor=scale;Invalidate();
@@ -299,7 +323,7 @@ internal sealed class MonitorBar : Form
     {
         if(barHidden||closingRequested)return;
         try{if(!registered)Register();else PositionBar();Show();}
-        catch(ArgumentException error){layoutError=error.Message;Unregister();Hide();OpenSettings();}
+        catch(Exception error){if(error is ArgumentException||error is InvalidOperationException||error is System.ComponentModel.Win32Exception){layoutError=error.Message;Unregister();Hide();OpenSettings();}else{throw;}}
     }
     private void ToggleVisibility()
     {
@@ -315,7 +339,7 @@ internal sealed class MonitorBar : Form
         if(discovering&&!registered){openSettingsOnStart=true;return;}
         openSettingsOnStart=false;
         if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.Activate();return;}
-        var screen=Screen.AllScreens.First(s=>s.DeviceName==settings.MonitorId);
+        var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==settings.MonitorId)??Screen.AllScreens.FirstOrDefault(s=>!s.Primary)??Screen.PrimaryScreen;
         settingsForm=new SettingsForm(screen,settings,CatalogueForSettings(),StatusMessage(),ApplySettings,RequestDiscovery,trayMenu,PreviewLayout);
         settingsForm.FormClosed+=delegate{settingsForm=null;};settingsForm.Show(this);settingsForm.Activate();UpdateSettings();
     }
@@ -333,7 +357,15 @@ internal sealed class MonitorBar : Form
         return barHidden?"横条已隐藏，周期采样已暂停。":"指标库 "+catalogue.Count+" 项；未选硬件组不持续采样。";
     }
     private void UpdateSettings(){if(settingsForm!=null){settingsForm.UpdateMetrics(CatalogueForSettings(),StatusMessage(),discovering);settingsForm.UpdatePermission(permissionStatus);}}
-    private void RequestDiscovery(){discoveryRequest++;retryRevision++;discovering=true;samplingError=null;BeginSample();UpdateSettings();}
+    private void RequestDiscovery(){discoveryRequest++;retryRevision++;discovering=true;discoveryStartedUtc=DateTime.UtcNow;discoveryWatchdog.Start();samplingError=null;BeginSample();UpdateSettings();}
+    private void DiscoveryWatchdogTick(object sender,EventArgs e)
+    {
+        if(closingRequested||!discovering){discoveryWatchdog.Stop();return;}
+        if((DateTime.UtcNow-discoveryStartedUtc).TotalSeconds<=45)return;
+        discovering=false;discoveryWatchdog.Stop();
+        samplingError="硬件发现超时：设备或驱动在 45 秒内未响应。检查连接后可点“刷新设备与指标”重试。";
+        UpdateSettings();
+    }
     private string PreviewLayout(AppSettings draft)
     {
         try
@@ -576,7 +608,7 @@ internal sealed class MonitorBar : Form
     {
         if(disposing&&!resourcesDisposed)
         {
-            resourcesDisposed=true;closingRequested=true;Unregister();worker.CancelAsync();wake.Set();
+            resourcesDisposed=true;closingRequested=true;discoveryWatchdog.Dispose();Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
             tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();if(groupFont!=null)groupFont.Dispose();
         }

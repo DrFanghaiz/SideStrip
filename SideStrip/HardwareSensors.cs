@@ -62,11 +62,14 @@ internal sealed class HardwareSensors : IDisposable
             .Concat(gpu ? new[] { "GPU" } : new string[0]).ToArray());
     }
 
-    // Changing enabled groups does not reopen Computer or create a sampling thread.
+    // Changing enabled groups closes and reopens Computer: LHM reads the IsXxxEnabled
+    // flags only at Open() and creates its driver handles there, so flipping flags on
+    // an open Computer would leave unselected hardware attached to its drivers.
     public void Configure(string[] enabledGroups)
     {
         var desired = new HashSet<string>(enabledGroups, StringComparer.Ordinal);
-        if (groups.SetEquals(desired)) return;
+        if (groups.SetEquals(desired) && opened == (desired.Count != 0)) return;
+        if (opened) { computer.Close(); opened = false; }
         bool gpu = desired.Contains("GPU");
         // Close Intel GPUs before closing their CPU discovery dependency.
         if (!gpu) computer.IsGpuEnabled = false;
@@ -80,7 +83,7 @@ internal sealed class HardwareSensors : IDisposable
         computer.IsPsuEnabled = desired.Contains("PSU");
         computer.IsBatteryEnabled = desired.Contains("Battery");
         computer.IsPowerMonitorEnabled = desired.Contains("PowerMonitor");
-        if (!opened && desired.Count != 0)
+        if (desired.Count != 0)
         {
             computer.Open();
             opened = true;

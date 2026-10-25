@@ -142,7 +142,9 @@ internal static class SettingsChecks
                 Assert(!Field<ActionButton>(form,"applyButton").Enabled,"Applied draft must be clean.");
                 Field<SegmentedChoice>(form,"accentChoice").SelectedIndex=1;Click(Field<ActionButton>(form,"applyButton"));
                 Assert(saves==2&&saved.Accent=="Claude","Accent choice must persist through Apply.");
-                RowById(grid,"CPU.Load").Cells["label"].Value="尚未应用";form.Close();
+                RowById(grid,"CPU.Load").Cells["label"].Value="尚未应用";
+                // v2.0 起带未应用更改的 Close 会先弹出是/否/取消确认；“否”=丢弃并关闭，等价于预设 closeConfirmed。
+                typeof(SettingsForm).GetField("closeConfirmed",Private).SetValue(form,true);form.Close();
                 Assert(saves==2&&saved.StyleFor("CPU.Load").Label=="处理器","Cancel/close must not save later edits.");
             }
         });

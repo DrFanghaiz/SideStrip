@@ -242,15 +242,15 @@ internal static class MetricCatalog
         map["DASH.IP"]=new LiteBinding{Special="ip"};
         map["CPU.Load"]=new LiteBinding{LegacyId="cpu.usage"};
         map["CPU.Temp"]=new LiteBinding{LegacyId="cpu.temperature",Groups=new[]{"CPU"}};
-        map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"}};
+        map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"},Names=new[]{"CPU Core #1","Core #1","CPU Core"}};
         map["CPU.Power"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Power"},Names=new[]{"Package","CPU Package","Cores"}};
         map["CPU.Voltage"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"Core","CPU Core","Vcore","VID"}};
         map["CPU.Fan"]=new LiteBinding{Groups=new[]{"CPU","Motherboard","Cooler"},SensorTypes=new[]{"Fan"},Names=new[]{"CPU"},NameContains=true,Exclude=new[]{"Pump","Water","AIO"}};
         map["CPU.Pump"]=new LiteBinding{Groups=new[]{"Motherboard","Cooler","CPU"},SensorTypes=new[]{"Fan"},Names=new[]{"Pump","Water","AIO"},NameContains=true,Fallback=false};
         map["GPU.Load"]=new LiteBinding{LegacyId="gpu.usage",Groups=new[]{"GPU"}};
         map["GPU.Temp"]=new LiteBinding{LegacyId="gpu.temperature",Groups=new[]{"GPU"}};
-        map["GPU.Clock"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Clock"},Names=new[]{"GPU Core","Clock"}};
-        map["GPU.Power"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Power"},Names=new[]{"GPU Package","GPU Power","Board Power","Package"}};
+        map["GPU.Clock"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Clock"},Names=new[]{"GPU Core Clock","GPU Core","Core Clock"}};
+        map["GPU.Power"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Power"},Names=new[]{"GPU Package Power","GPU Package","Board Power","Package Power","GPU Total Power","GPU Power","Package"}};
         map["GPU.Fan"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Fan"},Names=new[]{"GPU Fan"}};
         map["GPU.VRAM"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"SmallData","Data"},Names=new[]{"GPU Memory Used","D3D Dedicated Memory Used"},FallbackContains="Memory Used",Exclude=new[]{"Total","Free"},MemoryToGiB=true};
         map["MEM.Load"]=new LiteBinding{LegacyId="memory.percent"};

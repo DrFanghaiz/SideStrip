@@ -108,10 +108,23 @@ internal sealed class AppSettings
         if(settings.Thresholds==null)settings.Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
         settings.Validate();return settings;
     }
-    public static AppSettings Load(){return File.Exists(FilePath)?Parse(File.ReadAllText(FilePath,Encoding.UTF8)):new AppSettings();}
+    public static AppSettings Load()
+    {
+        if(!File.Exists(FilePath))return new AppSettings();
+        try{return Parse(File.ReadAllText(FilePath,Encoding.UTF8));}
+        catch(Exception)
+        {
+            // 设置损坏时保留现场并回落默认值，保证应用总能启动。
+            try{File.Copy(FilePath,FilePath+".corrupt-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"),true);}catch(IOException){}catch(UnauthorizedAccessException){}
+            return new AppSettings();
+        }
+    }
     public void Save()
     {
         Validate();Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-        File.WriteAllText(FilePath,new JavaScriptSerializer().Serialize(this),new UTF8Encoding(false));
+        var path=new JavaScriptSerializer().Serialize(this);
+        // 先写临时文件再原子替换，避免断电或崩溃留下半个 settings.json。
+        var temp=FilePath+".tmp";File.WriteAllText(temp,path,new UTF8Encoding(false));
+        if(File.Exists(FilePath))File.Replace(temp,FilePath,null);else File.Move(temp,FilePath);
     }
 }
