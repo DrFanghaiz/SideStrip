@@ -83,6 +83,7 @@ internal sealed class MonitorBar : Form
     private readonly NotifyIcon tray=new NotifyIcon();
     private readonly ContextMenuStrip trayMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
+    private readonly ToolStripMenuItem clickThroughItem=new ToolStripMenuItem("开启鼠标穿透");
     private Icon trayIcon;
     private Color trayColor;
     private Font labelFont,valueFont,unitFont,menuFont,groupFont;
@@ -124,19 +125,11 @@ internal sealed class MonitorBar : Form
         tray.Text="SideStrip · 等待采样";
         trayMenu.Items.Add("指标与外观…",null,delegate{OpenSettings();});
         visibilityItem.Click+=delegate{ToggleVisibility();};trayMenu.Items.Add(visibilityItem);
+        clickThroughItem.Click+=delegate{ToggleClickThrough();};trayMenu.Items.Add(clickThroughItem);
         trayMenu.Items.Add(new ToolStripSeparator());trayMenu.Items.Add("退出 SideStrip",null,delegate{Close();});
-        tray.ContextMenuStrip=null;
-        tray.MouseUp+=delegate(object sender,MouseEventArgs e){
-            if(e.Button!=MouseButtons.Right)return;
-            var menu=new PopupMenu(new[]{
-                new PopupMenu.Item("指标与外观…",(Action)OpenSettings,false),
-                new PopupMenu.Item(barHidden?"显示监控栏":"隐藏监控栏",(Action)ToggleVisibility,false),
-                new PopupMenu.Item(settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透",(Action)ToggleClickThrough,false),
-                PopupMenu.Item.Line(),
-                new PopupMenu.Item("退出 SideStrip",(Action)Close,false)
-            });
-            menu.ShowAt(new Rectangle(Cursor.Position.X,Cursor.Position.Y,0,0),this,colors,scale,menuFont);
-        };
+        // 托盘使用系统菜单循环的 ContextMenuStrip：自绘 PopupMenu 在托盘点击后
+        // 拿不到前台激活，会立刻收到 Deactivate 而消失。
+        tray.ContextMenuStrip=trayMenu;
         tray.DoubleClick+=delegate{if(settings.TrayDoubleClick==1)ToggleVisibility();else OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
         // 采集线程若卡死在驱动调用上不会有任何完成事件，看门狗负责把界面从
@@ -443,6 +436,7 @@ internal sealed class MonitorBar : Form
         try
         {
             next.Validate();settings=next;settings.Save();ApplySystemSettings();
+            clickThroughItem.Text=settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透";
             tray.Text="SideStrip · "+(settings.ClickThrough?"鼠标穿透开":"鼠标穿透关")+" · "+settings.MetricIds.Length+" 项";
         }
         catch(Exception error){tray.ShowBalloonTip(4000,"SideStrip",error.Message,ToolTipIcon.Warning);}
@@ -458,6 +452,8 @@ internal sealed class MonitorBar : Form
         preferences.Colors=more.Colors=colors;preferences.BackColor=more.BackColor=colors.Bar;
         trayMenu.BackColor=colors.Background;trayMenu.ForeColor=colors.Ink;trayMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
         preferences.Invalidate();more.Invalidate();Invalidate();
+        visibilityItem.Text=barHidden?"显示监控栏":"隐藏监控栏";
+        clickThroughItem.Text=settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透";
     }
     private void BeginSample()
     {

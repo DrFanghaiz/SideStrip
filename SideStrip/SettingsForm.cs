@@ -62,7 +62,7 @@ internal sealed class SettingsForm : Form
     private readonly DataGridView grid=new DataGridView(),thresholdGrid=new DataGridView();
     private readonly ActionButton addEveryday=new ActionButton(),addResults=new ActionButton(),removeResults=new ActionButton(),clearFilters=new ActionButton();
     private readonly ActionButton detailToggle=new ActionButton(),resetStyle=new ActionButton(),discover=new ActionButton();
-    private readonly ActionButton more=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
+    private readonly ActionButton more=new ActionButton(),quitButton=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
     private readonly GlyphButton dismiss=new GlyphButton();
     private readonly NavItem[] navItems;
     private readonly ToolTip tips=new ToolTip{AutoPopDelay=20000};
@@ -247,6 +247,16 @@ internal sealed class SettingsForm : Form
         // Fixed action bar shared by all pages.
         ButtonAt(actionBar,more,"barMenu","更多",24,16,64);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
         more.Click+=delegate{ShowMoreMenu();};
+        // 退出程序：优先转发 monitorMenu 里的退出项（生产环境 = 关闭主程序），
+        // 没有菜单时退化为关闭设置窗。
+        ButtonAt(actionBar,quitButton,"quitApp","退出程序",96,16,88);quitButton.Quiet=true;
+        quitButton.AccessibleName="退出 SideStrip 主程序";
+        quitButton.Click+=delegate{
+            ToolStripItem exitItem=null;
+            if(monitorMenu!=null)foreach(ToolStripItem entry in monitorMenu.Items)
+                if(!(entry is ToolStripSeparator)&&entry.Text!=null&&entry.Text.IndexOf("退出",StringComparison.Ordinal)>=0){exitItem=entry;break;}
+            if(exitItem!=null)exitItem.PerformClick();else Close();
+        };
         PlaceLabel(actionBar,status,"",104,24,200,16,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
         ButtonAt(actionBar,cancel,"cancel","取消",0,16,80);cancel.Click+=delegate{Close();};
         ButtonAt(actionBar,applyButton,"apply","应用",0,16,80);applyButton.Click+=delegate{Save(false);};
@@ -506,10 +516,11 @@ internal sealed class SettingsForm : Form
         version.SetBounds(P(24),clientH-P(24)-P(16),P(128),P(16));
 
         more.SetBounds(m,P(16),P(64),P(32));
+        quitButton.SetBounds(more.Right+P(8),P(16),P(88),P(32));
         done.SetBounds(pageW-m-P(88),P(16),P(88),P(32));
         applyButton.SetBounds(done.Left-P(8)-P(80),P(16),P(80),P(32));
         cancel.SetBounds(applyButton.Left-P(8)-P(80),P(16),P(80),P(32));
-        int statusLeft=m+P(64)+P(16);
+        int statusLeft=quitButton.Right+P(16);
         status.SetBounds(statusLeft,P(24),Math.Max(P(64),cancel.Left-statusLeft-P(16)),P(16));
 
         int titleWidth=Math.Max(P(128),pageW-P(208));
