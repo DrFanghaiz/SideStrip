@@ -3,9 +3,11 @@ SideStrip/bin/
 SideStrip/bin-*/
 
 # ---- Packaged release snapshots and archives ----
-SideStrip/dist/
+# SideStrip/dist/SideStrip-v*-win64.zip is the published artifact and IS tracked;
+# only stray build outputs under dist/ are ignored.
 SideStrip/releases/
 *.zip
+!SideStrip/dist/SideStrip-v*-win64.zip
 
 # ---- Verification: browser profile and compiled test harnesses ----
 SideStrip/verification/edge-profile/
