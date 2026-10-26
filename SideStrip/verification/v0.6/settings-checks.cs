@@ -36,7 +36,7 @@ internal static class SettingsChecks
                 foreach(DataGridViewRow row in grid.Rows)if(row.Tag is GroupHeaderInfo)Assert(row.Height==(int)Math.Round(32*scale),"Group headers must remain 32 DIP high.");
                 foreach(DataGridViewRow row in grid.Rows)if(!(row.Tag is GroupHeaderInfo))Assert(row.Height==(int)Math.Round(40*scale),"Metric rows must remain 40 DIP high.");
                 var fps=RowById(grid,"FPS");var dayUp=RowById(grid,"DATA.DayUp");
-                Assert(fps!=null&&fps.Cells["enabled"].ReadOnly&&Convert.ToString(fps.Cells["value"].Value)=="—","FPS must stay as a disabled placeholder row.");
+                Assert(fps!=null&&!fps.Cells["enabled"].ReadOnly,"FPS is now a real metric (AMD fullscreen counter) and must be selectable.");
                 Assert(dayUp!=null&&dayUp.Cells["enabled"].ReadOnly&&Convert.ToString(dayUp.Cells["value"].Value)=="—","DATA.DayUp must stay as a disabled placeholder row.");
                 Assert(!Controls(form).Any(c=>c is ListView||c is ListBox),"No two-list editor remains.");
                 Assert(grid.Columns.Contains("label")&&grid.Columns.Contains("precision")&&grid.Columns.Contains("up"),"Inline fields missing.");
@@ -178,8 +178,8 @@ internal static class SettingsChecks
                 Assert(Field<AppSettings>(form,"draft").MetricStyles.Count==0,"Reset should remove only the current override.");
                 form.Show();Application.DoEvents();Click(Field<ActionButton>(form,"detailToggle"));
                 Assert(Field<TextBox>(form,"details").Text.Contains("来源：")&&Field<TextBox>(form,"details").Text.Contains("ID：CPU.Load"),"Details incomplete.");
-                var fpsRow=RowById(grid,"FPS");grid.CurrentCell=fpsRow.Cells["metric"];Application.DoEvents();
-                Assert(grid.CurrentCell!=null&&grid.CurrentCell.RowIndex==fpsRow.Index,"FPS row could not become current.");
+                var placeholder=RowById(grid,"DATA.DayUp");grid.CurrentCell=placeholder.Cells["metric"];Application.DoEvents();
+                Assert(grid.CurrentCell!=null&&grid.CurrentCell.RowIndex==placeholder.Index,"Placeholder row could not become current.");
                 string unsupportedDetails=Field<TextBox>(form,"details").Text;
                 Assert(unsupportedDetails.Contains("当前版本未接入"),"Unsupported details must explain the missing integration: "+unsupportedDetails.Replace("\r\n"," | "));
                 grid.CurrentCell=row.Cells["metric"];Application.DoEvents();

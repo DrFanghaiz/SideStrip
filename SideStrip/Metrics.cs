@@ -81,7 +81,7 @@ internal static class MetricCatalog
             MakeLite("GPU.VRAM","显存占用","显存","GPU","GiB","LibreHardwareMonitor · GPU 已用显存传感器（第一项）"),
 
             MakeLite("MEM.Load","内存占用","内存","HOST","%","Windows GlobalMemoryStatusEx · 物理内存使用率"),
-            MakeLite("FPS","实时帧率","FPS","HOST","FPS","当前版本未接入（FPS 需 PresentMon）",LiteUnsupported),
+            MakeLite("FPS","实时帧率","FPS","HOST","FPS","AMD 驱动全屏帧率计数（仅全屏应用统计；窗口/游戏需 PresentMon）"),
             MakeLite("MOBO.Temp","主板温度","主板","HOST","°C","LibreHardwareMonitor · 主板温度传感器（第一项）"),
             MakeLite("DISK.Temp","磁盘温度","盘温","HOST","°C","LibreHardwareMonitor · Storage 温度传感器（第一项）"),
             MakeLite("CASE.Fan","机箱风扇","机箱","HOST","RPM","LibreHardwareMonitor · 机箱/主板风扇传感器（第一项）"),
@@ -254,7 +254,7 @@ internal static class MetricCatalog
         map["GPU.Fan"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Fan"},Names=new[]{"GPU Fan"}};
         map["GPU.VRAM"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"SmallData","Data"},Names=new[]{"GPU Memory Used","D3D Dedicated Memory Used"},FallbackContains="Memory Used",Exclude=new[]{"Total","Free"},MemoryToGiB=true};
         map["MEM.Load"]=new LiteBinding{LegacyId="memory.percent"};
-        map["FPS"]=new LiteBinding{Special="unsupported"};
+        map["FPS"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Factor"},Names=new[]{"Fullscreen FPS"}};
         map["MOBO.Temp"]=new LiteBinding{Groups=new[]{"Motherboard"},SensorTypes=new[]{"Temperature"},Names=new[]{"System","Motherboard","Chipset","PCH"}};
         map["DISK.Temp"]=new LiteBinding{Groups=new[]{"Storage"},SensorTypes=new[]{"Temperature"},Names=new[]{"Temperature","Drive Temperature"}};
         map["CASE.Fan"]=new LiteBinding{Groups=new[]{"Motherboard","Cooler"},SensorTypes=new[]{"Fan"},Names=new[]{"Chassis","Case","System","Rear"},NameContains=true,Exclude=new[]{"CPU","Pump"}};
