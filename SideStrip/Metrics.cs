@@ -447,63 +447,100 @@ internal static class MetricCatalog
     }
 }
 
-// 每日网络流量累计：按本地日期分桶，跨日自动归零，节流写入磁盘。
+// 每日网络流量累计：参照 LiteMonitor 的 TrafficLogger——按本地日期保存历史字典，
+// 原子写入（tmp → 主文件）并保留 .bak 备份，跨日自动开新桶，节流落盘。
 internal sealed class DailyTraffic
 {
     private static readonly string FilePath=Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SideStrip","traffic.json");
+    private static readonly string BackupPath=FilePath+".bak";
+    private static readonly string TempPath=FilePath+".tmp";
+    private readonly Dictionary<string,double[]> history=new Dictionary<string,double[]>(StringComparer.Ordinal);
     private string day;
-    private double up,down;
     private long lastSave;
     private bool dirty;
 
-    public DailyTraffic(){Load();}
+    public DailyTraffic(){day=Today();Load();}
+
+    private static string Today(){return DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
 
     private void Load()
     {
-        day=DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
         try
         {
-            if(!File.Exists(FilePath))return;
-            var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(FilePath,Encoding.UTF8));
-            if(data==null)return;
-            string savedDay=Convert.ToString(data.ContainsKey("date")?data["date"]:null);
-            if(savedDay!=day)return;
-            up=Convert.ToDouble(data.ContainsKey("up")?data["up"]:0);
-            down=Convert.ToDouble(data.ContainsKey("down")?data["down"]:0);
+            string json=TryRead(FilePath)??TryRead(BackupPath);
+            if(json==null)return;
+            var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
+            object raw;
+            if(root==null||!root.TryGetValue("history",out raw)||raw==null)return;
+            var map=raw as Dictionary<string,object>;
+            if(map==null)return;
+            foreach(var pair in map)
+            {
+                var record=pair.Value as Dictionary<string,object>;
+                if(record==null)continue;
+                double up=ReadNumber(record,"up"),down=ReadNumber(record,"down");
+                history[pair.Key]=new[]{up,down};
+            }
         }
-        catch(Exception){up=down=0;}
+        catch(Exception){history.Clear();}
+    }
+
+    private static string TryRead(string path)
+    {
+        try{return File.Exists(path)?File.ReadAllText(path,Encoding.UTF8):null;}
+        catch(IOException){return null;}
+        catch(UnauthorizedAccessException){return null;}
+    }
+
+    private static double ReadNumber(Dictionary<string,object> record,string key)
+    {
+        object value;
+        if(!record.TryGetValue(key,out value)||value==null)return 0;
+        double parsed;
+        return double.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.Any,CultureInfo.InvariantCulture,out parsed)?parsed:0;
+    }
+
+    private double[] TodayBucket()
+    {
+        string key=Today();
+        if(key!=day){day=key;dirty=true;}
+        double[] bucket;
+        if(!history.TryGetValue(key,out bucket)){bucket=new double[2];history[key]=bucket;}
+        return bucket;
     }
 
     public void Add(long sent,long received)
     {
-        string today=DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-        if(today!=day){day=today;up=down=0;dirty=true;Load();}
-        up+=sent;down+=received;dirty=true;
+        var bucket=TodayBucket();
+        bucket[0]+=sent;bucket[1]+=received;dirty=true;
         long now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds;
         if(now-lastSave>60000){lastSave=now;Save();}
     }
+
+    public double UpGiB{get{return TodayBucket()[0]/1073741824.0;}}
+    public double DownGiB{get{return TodayBucket()[1]/1073741824.0;}}
 
     public void Save()
     {
         if(!dirty)return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            var data=new Dictionary<string,object>{
-                {"date",day},
-                {"up",(long)up},
-                {"down",(long)down}
-            };
-            File.WriteAllText(FilePath,new JavaScriptSerializer().Serialize(data),new UTF8Encoding(false));
+            var historyMap=new Dictionary<string,object>(StringComparer.Ordinal);
+            foreach(var pair in history)
+                historyMap[pair.Key]=new Dictionary<string,object>{{"up",(long)pair.Value[0]},{"down",(long)pair.Value[1]}};
+            var root=new Dictionary<string,object>{{"history",historyMap}};
+            string json=new JavaScriptSerializer().Serialize(root);
+            string directory=Path.GetDirectoryName(FilePath);
+            if(!string.IsNullOrEmpty(directory))Directory.CreateDirectory(directory);
+            File.WriteAllText(TempPath,json,new UTF8Encoding(false));
+            if(File.Exists(FilePath)){try{File.Copy(FilePath,BackupPath,true);}catch(IOException){}}
+            if(File.Exists(FilePath))File.Delete(FilePath);
+            File.Move(TempPath,FilePath);
             dirty=false;
         }
-        catch(IOException){}
-        catch(UnauthorizedAccessException){}
+        catch(IOException){}catch(UnauthorizedAccessException){}
     }
-
-    public double UpGiB{get{return up/1073741824.0;}}
-    public double DownGiB{get{return down/1073741824.0;}}
 }
 
 internal sealed class SystemMetrics : IDisposable
