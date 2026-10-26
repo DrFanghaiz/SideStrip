@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
     ('/out:' + (Join-Path $OutputPath 'SideStrip.exe')) `
     (Join-Path $PSScriptRoot 'AssemblyInfo.cs') (Join-Path $PSScriptRoot 'Native.cs') (Join-Path $PSScriptRoot 'SideStrip.cs') `
     (Join-Path $PSScriptRoot 'AppSettings.cs') (Join-Path $PSScriptRoot 'Appearance.cs') `
-    (Join-Path $PSScriptRoot 'SettingsForm.cs') (Join-Path $PSScriptRoot 'HardwareSensors.cs') `
+    (Join-Path $PSScriptRoot 'SettingsForm.cs') (Join-Path $PSScriptRoot 'SettingsControls.cs') (Join-Path $PSScriptRoot 'HardwareSensors.cs') `
     (Join-Path $PSScriptRoot 'Metrics.cs') (Join-Path $PSScriptRoot 'StripLayout.cs') (Join-Path $PSScriptRoot 'DiskMetrics.cs')
 if ($LASTEXITCODE -ne 0) { throw 'SideStrip compilation failed.' }
 Get-ChildItem -LiteralPath $sensorRuntime -Filter '*.dll' -File | Copy-Item -Destination $OutputPath -Force
