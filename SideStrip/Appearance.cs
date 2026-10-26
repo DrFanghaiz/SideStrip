@@ -796,7 +796,7 @@ internal sealed class StripPreview : Control
             if(!map.TryGetValue(key,out group)){group=new PreviewGroup{Key=key,Title=StripLayout.GroupTitle(key)};map[key]=group;}
             group.Items.Add(item);
         }
-        var order=new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
+        var order=StripLayout.OrderGroups(draft.GroupOrder);
         var list=new List<PreviewGroup>();
         foreach(string key in order){PreviewGroup group;if(map.TryGetValue(key,out group))list.Add(group);}
         foreach(var pair in map)if(Array.IndexOf(order,pair.Key)<0)list.Add(pair.Value);

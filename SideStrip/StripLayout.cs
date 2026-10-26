@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 
 internal sealed class StripCell
@@ -119,6 +120,20 @@ internal static class StripLayout
             case "SYS": case "SYSTEM": case "DASH": return "SYS";
             default: return head;
         }
+    }
+
+    // 规范分组键；用户可在设置里调整先后顺序。
+    internal static readonly string[] CanonicalGroupOrder = new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
+
+    // 按用户设定顺序返回已知分组键，未列出的一律补在后面，避免升级后丢组。
+    internal static string[] OrderGroups(string[] preferred)
+    {
+        var result=new List<string>();
+        if(preferred!=null)
+            foreach(string key in preferred)
+                if(key!=null&&Array.IndexOf(CanonicalGroupOrder,key)>=0&&!result.Contains(key))result.Add(key);
+        foreach(string key in CanonicalGroupOrder)if(!result.Contains(key))result.Add(key);
+        return result.ToArray();
     }
 
     // 分组显示名与组内前缀：横条与设置预览共用，避免两处文案漂移。

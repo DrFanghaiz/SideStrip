@@ -41,6 +41,7 @@ internal sealed class AppSettings
     public Dictionary<string,MetricThreshold> Thresholds { get; set; }
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
+    public string[] GroupOrder { get; set; }
     public string MonitorId { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }
@@ -57,13 +58,15 @@ internal sealed class AppSettings
         // settings.json is read as-is; old ids remain valid and are not rewritten.
         MetricIds=MetricCatalog.DefaultLiteIds();
         MetricStyles=new Dictionary<string,MetricStyle>(StringComparer.Ordinal);
+        GroupOrder=(string[])StripLayout.CanonicalGroupOrder.Clone();
     }
     public MetricStyle StyleFor(string id) {MetricStyle style;return MetricStyles.TryGetValue(id,out style)?style:new MetricStyle();}
     public AppSettings Copy()
     {
         var copy=(AppSettings)MemberwiseClone();copy.MetricIds=(string[])MetricIds.Clone();
         copy.MetricStyles=MetricStyles.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);
-        copy.Thresholds=Thresholds.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);return copy;
+        copy.Thresholds=Thresholds.ToDictionary(p=>p.Key,p=>p.Value.Copy(),StringComparer.Ordinal);
+        copy.GroupOrder=GroupOrder==null?null:(string[])GroupOrder.Clone();return copy;
     }
     public void Validate()
     {
@@ -73,6 +76,7 @@ internal sealed class AppSettings
         if(BarFontSize<9||BarFontSize>24)throw new ArgumentException("横条数值字号必须在 9 到 24 之间。");
         if(TrayDoubleClick<0||TrayDoubleClick>1)throw new ArgumentException("托盘双击动作无效。");
         if(ClickThrough&&!ShowTrayIcon)throw new ArgumentException("开启鼠标穿透时必须保留托盘图标，否则无法关闭穿透。");
+        if(GroupOrder==null)GroupOrder=(string[])StripLayout.CanonicalGroupOrder.Clone();
         if(Thresholds==null)throw new ArgumentException("阈值设置不能为空。");
         foreach(var entry in Thresholds)
         {

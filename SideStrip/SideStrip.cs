@@ -221,7 +221,7 @@ internal sealed class MonitorBar : Form
             BarGroup group;if(!map.TryGetValue(key,out group)){group=new BarGroup{Key=key,Title=StripLayout.GroupTitle(key)};map[key]=group;}
             group.Items.Add(item);group.Ids.Add(id);
         }
-        var order=new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
+        var order=StripLayout.OrderGroups(options.GroupOrder);
         var groups=new List<BarGroup>();
         foreach(string key in order){BarGroup group;if(map.TryGetValue(key,out group))groups.Add(group);}
         foreach(var pair in map){if(Array.IndexOf(order,pair.Key)<0)groups.Add(pair.Value);}

@@ -7,6 +7,13 @@ using System.Windows.Forms;
 
 internal static class Shot
 {
+    private static void FireClick(object target,string field)
+    {
+        var control=typeof(SettingsForm).GetField(field,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(target) as Control;
+        var method=typeof(Control).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+        method.Invoke(control,new object[]{EventArgs.Empty});
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -26,6 +33,7 @@ internal static class Shot
                 form.Show();form.UpdatePermission("PawnIO 设备可访问（管理员会话）");Application.DoEvents();
                 var select=typeof(SettingsForm).GetMethod("SelectPage",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
                 select.Invoke(form,new object[]{1});Application.DoEvents();
+                FireClick(form,"groupDown");Application.DoEvents();
                 using(var b2=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(b2,new Rectangle(Point.Empty,form.Size));b2.Save(Path.Combine(output,"bar-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);}
                 select.Invoke(form,new object[]{3});Application.DoEvents();
                 using(var bmp=new Bitmap(form.Width,form.Height))

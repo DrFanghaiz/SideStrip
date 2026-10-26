@@ -34,6 +34,8 @@ internal sealed class SettingsForm : Form
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
     private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
     private readonly SettingCard mainCard=new SettingCard(),styleCard=new SettingCard(),previewCard=new SettingCard(),thresholdCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
+    private readonly ThemedComboBox groupPicker=new ThemedComboBox();
+    private readonly GlyphButton groupUp=new GlyphButton(),groupDown=new GlyphButton();
     private readonly SegmentedChoice thresholdScope=new SegmentedChoice(new[]{"已选指标","全部指标"});
     private readonly ActionButton thresholdClear=new ActionButton(),thresholdPreset=new ActionButton();
     private readonly Panel statusFrame=new Panel();
@@ -53,7 +55,7 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedChoice barSize=new SegmentedChoice(new[]{"11","12","13","13.5","14","15","16"});
     private readonly SegmentedChoice barWeight=new SegmentedChoice(new[]{"常规","加粗"});
     private readonly ThemedComboBox barFont=new ThemedComboBox();
-    private readonly Label fontLabel,sizeLabel,weightLabel;
+    private readonly Label fontLabel,sizeLabel,weightLabel,groupLabel;
     private readonly SegmentedChoice autoStartChoice=new SegmentedChoice(new[]{"关","开"});
     private readonly SegmentedChoice trayIconChoice=new SegmentedChoice(new[]{"关","开"});
     private readonly SegmentedChoice trayDoubleChoice=new SegmentedChoice(new[]{"打开设置","显示或隐藏横条"});
@@ -186,6 +188,15 @@ internal sealed class SettingsForm : Form
         barSize.SelectedIndex=Math.Max(0,Array.IndexOf(BarSizes,current.BarFontSize));
         weightLabel=CardLabel(styleCard,"数值粗细");
         SegmentAt(styleCard,barWeight,"barWeight","横条数值粗细",0,0,400,32);
+        groupLabel=CardLabel(styleCard,"分组顺序");
+        ComboAt(styleCard,groupPicker,"groupPicker","横条分组顺序",0,0,400);
+        groupUp.Glyph="up";groupUp.AccessibleName="把选中分组前移";groupUp.ScaleFactor=scale;groupUp.Font=bodyFont;
+        groupUp.Name="groupUp";styleCard.Controls.Add(groupUp);
+        groupDown.Glyph="down";groupDown.AccessibleName="把选中分组后移";groupDown.ScaleFactor=scale;groupDown.Font=bodyFont;
+        groupDown.Name="groupDown";styleCard.Controls.Add(groupDown);
+        groupPicker.SelectionChangeCommitted+=delegate{if(initialized)groupUp.Enabled=groupDown.Enabled=groupPicker.SelectedIndex>=0;};
+        groupUp.Click+=delegate{if(!initialized)return;MoveGroup(-1);};
+        groupDown.Click+=delegate{if(!initialized)return;MoveGroup(1);};
         barWeight.SelectedIndex=current.BarFontBold?1:0;
         barFont.SelectionChangeCommitted+=delegate{if(initialized)Changed();};
         barSize.SelectedIndexChanged+=delegate{if(initialized)Changed();};
@@ -350,7 +361,7 @@ internal sealed class SettingsForm : Form
         gpu.SelectionChangeCommitted+=delegate{if(initialized)Changed();};
         Resize+=delegate{if(initialized)Arrange();};
 
-        initialized=true;Arrange();ShowPage();ApplyPalette();UpdateMetrics(metrics,message,false);UpdatePreview();UpdateStatus();
+        initialized=true;RefreshGroupPicker();Arrange();ShowPage();ApplyPalette();UpdateMetrics(metrics,message,false);UpdatePreview();UpdateStatus();
     }
 
     private int P(float value){return (int)Math.Round(value*scale);}
@@ -608,6 +619,11 @@ internal sealed class SettingsForm : Form
         barSize.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
         weightLabel.SetBounds(pad,cy,labelW,rowH);
         barWeight.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        groupLabel.SetBounds(pad,cy,labelW,rowH);
+        int orderButton=ctrlH,buttonsW=orderButton*2+P(8);
+        groupPicker.SetBounds(pad+fieldOff,cy+rowMid,Math.Max(P(120),fieldW-buttonsW-P(8)),ctrlH);
+        groupUp.SetBounds(pad+fieldOff+Math.Max(P(120),fieldW-buttonsW-P(8))+P(8),cy+rowMid,orderButton,ctrlH);
+        groupDown.SetBounds(groupUp.Right+P(8),cy+rowMid,orderButton,ctrlH);cy+=rowH;
         styleCard.SetBounds(m,ay,inner,cy+pad);
         ay+=styleCard.Height+cardGap;
         previewCard.SetBounds(m,ay,inner,0);
@@ -1245,6 +1261,58 @@ internal sealed class SettingsForm : Form
         finally{updating=false;}
     }
 
+    // 分组顺序：选择某个分组后前移/后移，正式横条与预览都按此顺序绘制。
+    private static string GroupDisplay(string key)
+    {
+        switch(key)
+        {
+            case "CPU":return "CPU";
+            case "GPU":return "GPU";
+            case "MEM":return "内存";
+            case "DISK":return "磁盘";
+            case "NET":return "网络";
+            case "BAT":return "电池";
+            case "SYS":return "系统";
+            default:return "其他";
+        }
+    }
+    private static string GroupLabel(string key)
+    {
+        string display=GroupDisplay(key);
+        return display==key?key:display+"（"+key+"）";
+    }
+
+    private void RefreshGroupPicker()
+    {
+        string selected=groupPicker.Items.Count>0?Convert.ToString(groupPicker.SelectedItem):null;
+        updating=true;
+        try
+        {
+            groupPicker.Items.Clear();
+            string[] order=StripLayout.OrderGroups(draft.GroupOrder);
+            foreach(string key in order)groupPicker.Items.Add(GroupLabel(key));
+            groupPicker.SelectedIndex=0;
+            if(selected!=null)
+                for(int i=0;i<groupPicker.Items.Count;i++)
+                    if(Convert.ToString(groupPicker.Items[i])==selected){groupPicker.SelectedIndex=i;break;}
+        }
+        finally{updating=false;}
+    }
+    private void MoveGroup(int direction)
+    {
+        int index=groupPicker.SelectedIndex;
+        string[] order=StripLayout.OrderGroups(draft.GroupOrder);
+        int target=index+direction;
+        if(index<0||index>=order.Length||target<0||target>=order.Length)return;
+        string moved=order[index];order[index]=order[target];order[target]=moved;
+        draft.GroupOrder=order;
+        string label=GroupLabel(moved);
+        RefreshGroupPicker();
+        for(int i=0;i<groupPicker.Items.Count;i++)
+            if(Convert.ToString(groupPicker.Items[i])==label){groupPicker.SelectedIndex=i;break;}
+        Changed();
+    }
+
     private void RebuildThresholdScope() { /* 范围切换后由 RefreshThresholds 重算行集 */ }
 
     // 推荐值按单位给出保守档位；不适合设阈值的单位（B/s、s、RPM、MHz、V、A、GiB 显存）保持不设置。
@@ -1430,6 +1498,11 @@ internal sealed class SettingsForm : Form
         }
     }
     // 卡内子控件一律落在 Surface 上（卡片底色），不再使用页面 Background。
+    private void TintGlyph(GlyphButton button)
+    {
+        button.Colors=colors;button.BackColor=colors.Background;button.ForeColor=colors.Ink;
+    }
+
     private void CardColors(SettingCard card)
     {
         card.Colors=colors;card.Invalidate();
