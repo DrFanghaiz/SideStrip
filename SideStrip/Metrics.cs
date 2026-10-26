@@ -41,7 +41,8 @@ internal static class MetricCatalog
     public static MetricInfo[] Common()
     {
         return new[]{
-            Make("cpu.usage","CPU 总使用率","CPU","CPU","%"),Make("cpu.temperature","CPU 封装温度","CPU温","CPU","°C"),
+            Make("cpu.usage","CPU 总使用率","CPU","CPU","%"),Make("system.cpu_coremax","CPU 最高核心负载","CPU峰","CPU","%"),
+            Make("cpu.temperature","CPU 封装温度","CPU温","CPU","°C"),
             Make("gpu.usage","GPU 核心使用率（所选显卡）","GPU","GPU","%"),Make("gpu.temperature","GPU 核心温度（所选显卡）","GPU温","GPU","°C"),
             Make("memory.used","已用物理内存","内存","内存","GiB"),Make("memory.available","可用物理内存","可用","内存","GiB"),
             Make("memory.total","物理内存总量","总内存","内存","GiB"),Make("memory.percent","物理内存使用率","内存率","内存","%"),
@@ -69,6 +70,7 @@ internal static class MetricCatalog
             MakeLite("DASH.IP","内网 IP","IP","DASH","","Windows 网络接口 · 第一块活动 IPv4"),
 
             MakeLite("CPU.Load","CPU 使用率","CPU","CPU","%","Windows GetSystemTimes · 整机时间差分"),
+            MakeLite("CPU.CoreMax","最高核负载","CPU峰","CPU","%","LibreHardwareMonitor · CPU Core Max/各核负载最大值"),
             MakeLite("CPU.Temp","CPU 温度","CPU温","CPU","°C","LibreHardwareMonitor · CPU 封装/控制温度候选"),
             MakeLite("CPU.Clock","CPU 频率","CPU频","CPU","MHz","LibreHardwareMonitor · CPU Clock 传感器（第一项）"),
             MakeLite("CPU.Power","CPU 功耗","CPU功","CPU","W","LibreHardwareMonitor · CPU Package/Cores Power（第一项）"),
@@ -80,6 +82,7 @@ internal static class MetricCatalog
             MakeLite("GPU.Temp","GPU 温度","GPU温","GPU","°C","LibreHardwareMonitor · 所选显卡核心温度"),
             MakeLite("GPU.Clock","GPU 频率","GPU频","GPU","MHz","LibreHardwareMonitor · GPU Core Clock 传感器（第一项）"),
             MakeLite("GPU.Power","GPU 功耗","GPU功","GPU","W","LibreHardwareMonitor · GPU Package/Board Power（第一项）"),
+            MakeLite("GPU.Voltage","GPU 电压","GPU压","GPU","V","LibreHardwareMonitor · GPU Core/GPU Voltage 传感器（第一项）"),
             MakeLite("GPU.Fan","GPU 风扇","GPU扇","GPU","RPM","LibreHardwareMonitor · GPU Fan 传感器（第一项）"),
             MakeLite("GPU.VRAM","显存占用","显存","GPU","GiB","LibreHardwareMonitor · GPU 已用显存传感器（第一项）"),
 
@@ -161,6 +164,20 @@ internal static class MetricCatalog
         if(binding.Special=="unsupported")
         {
             item.Value=null;item.Status=LiteUnsupported;return item;
+        }
+        if(binding.Special=="coremax")
+        {
+            double? peak=null;
+            if(devices!=null&&devices.Sensors!=null)
+                foreach(var core in devices.Sensors)
+                {
+                    if(!string.Equals(core.Group,"CPU",StringComparison.Ordinal))continue;
+                    if(!string.Equals(core.SensorType,"Load",StringComparison.Ordinal))continue;
+                    if(!core.Value.HasValue)continue;
+                    if(!peak.HasValue||core.Value.Value>peak.Value)peak=core.Value;
+                }
+            item.Value=peak;item.Status=peak.HasValue?"可读":"当前设备未提供";
+            item.Source=definition.Source;return item;
         }
         if(binding.LegacyId.Length!=0)
         {
@@ -245,6 +262,7 @@ internal static class MetricCatalog
         map["DASH.IP"]=new LiteBinding{Special="ip"};
         map["CPU.Load"]=new LiteBinding{LegacyId="cpu.usage"};
         map["CPU.Temp"]=new LiteBinding{LegacyId="cpu.temperature",Groups=new[]{"CPU"}};
+        map["CPU.CoreMax"]=new LiteBinding{Special="coremax"};
         map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"},Names=new[]{"CPU Core #1","Core #1","CPU Core"}};
         map["CPU.Power"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Power"},Names=new[]{"Package","CPU Package","Cores"}};
         map["CPU.Voltage"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"Core","CPU Core","Vcore","VID"}};
@@ -254,6 +272,7 @@ internal static class MetricCatalog
         map["GPU.Temp"]=new LiteBinding{LegacyId="gpu.temperature",Groups=new[]{"GPU"}};
         map["GPU.Clock"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Clock"},Names=new[]{"GPU Core Clock","GPU Core","Core Clock"}};
         map["GPU.Power"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Power"},Names=new[]{"GPU Package Power","GPU Package","Board Power","Package Power","GPU Total Power","GPU Power","Package"}};
+        map["GPU.Voltage"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"GPU Core","GPU Voltage","Core Voltage","GPU Core Voltage"}};
         map["GPU.Fan"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"Fan"},Names=new[]{"GPU Fan"}};
         map["GPU.VRAM"]=new LiteBinding{Groups=new[]{"GPU"},SensorTypes=new[]{"SmallData","Data"},Names=new[]{"GPU Memory Used","D3D Dedicated Memory Used"},FallbackContains="Memory Used",Exclude=new[]{"Total","Free"},MemoryToGiB=true};
         map["MEM.Load"]=new LiteBinding{LegacyId="memory.percent"};
@@ -385,6 +404,7 @@ internal static class MetricCatalog
         if(id.StartsWith("volume:",StringComparison.Ordinal))return "Windows DriveInfo · "+metric.Device+" · 当前用户可用空间";
         if(!CommonIds.Contains(id))return "来源未识别；指标 ID："+id;
         if(id=="cpu.usage")return "Windows GetSystemTimes · 整机时间差分";
+        if(id=="system.cpu_coremax")return "LibreHardwareMonitor · CPU 各核心负载的最大值";
         if(id=="cpu.temperature")return "LibreHardwareMonitor · CPU 封装/控制温度候选；尚无有效读数";
         if(id.StartsWith("gpu.",StringComparison.Ordinal))return "LibreHardwareMonitor · 所选显卡 · 尚无匹配传感器";
         if(id.StartsWith("network.",StringComparison.Ordinal))return "Windows 网卡字节计数差分 · 活动 Ethernet/Wi-Fi 合计";

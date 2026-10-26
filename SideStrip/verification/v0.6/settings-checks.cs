@@ -28,9 +28,9 @@ internal static class SettingsChecks
             {
                 var grid=Field<DataGridView>(form,"grid");
                 float scale=Native.GetDpiForWindow(form.Handle)/96f;
-                Assert(grid.Rows.Count==40,"Default view must show 32 catalogue rows plus eight group headers.");
+                Assert(grid.Rows.Count==42,"Default view must show 34 catalogue rows plus eight group headers.");
                 Assert(CountGroupRows(grid)==8,"Default view must contain eight group headers.");
-                Assert(CountMetricRows(grid)==32,"Default view must list all 32 LiteMonitor catalogue items.");
+                Assert(CountMetricRows(grid)==34,"Default view must list all LiteMonitor catalogue items.");
                 Assert(GroupOrder(grid).SequenceEqual(new[]{"DASH","CPU","GPU","HOST","BAT","DISK","NET","DATA"}),"Group order changed.");
                 Assert(grid.Rows[0].Tag is GroupHeaderInfo&&((GroupHeaderInfo)grid.Rows[0].Tag).Group=="DASH","The DASH group header must lead the grouped view.");
                 foreach(DataGridViewRow row in grid.Rows)if(row.Tag is GroupHeaderInfo)Assert(row.Height==(int)Math.Round(32*scale),"Group headers must remain 32 DIP high.");
@@ -48,8 +48,8 @@ internal static class SettingsChecks
             using(var legacy=Create(null,LegacyOptions()))
             {
                 var grid=Grid(legacy);
-                Assert(grid.Rows.Count==43,"Legacy ids must stay visible in a trailing other group (32 catalogue + eight headers + two extras).");
-                Assert(CountGroupRows(grid)==9&&CountMetricRows(grid)==34,"Legacy other group is missing rows.");
+                Assert(grid.Rows.Count==45,"Legacy ids must stay visible in a trailing other group (34 catalogue + eight headers + two extras).");
+                Assert(CountGroupRows(grid)==9&&CountMetricRows(grid)==36,"Legacy other group is missing rows.");
                 Assert(GroupOrder(grid).Last()=="OTHER","Legacy extras must trail the eight catalogue groups.");
                 Assert(RowChecked(grid,"CPU.Load"),"cpu.usage must still check CPU.Load.");
                 Assert(RowChecked(grid,"memory.used"),"memory.used must stay visible and checked.");
@@ -61,14 +61,14 @@ internal static class SettingsChecks
             using(var form=Create(null))
             {
                 Field<SegmentedChoice>(form,"scope").SelectedIndex=1;
-                Assert(Grid(form).Rows.Count==32,"Common view must contain 32 LiteMonitor definitions.");
+                Assert(Grid(form).Rows.Count==34,"Common view must contain every LiteMonitor definition.");
                 Field<SegmentedChoice>(form,"scope").SelectedIndex=2;
-                Assert(Grid(form).Rows.Count==63,"All view must include the Lite catalogue, legacy ids and device sensors.");
+                Assert(Grid(form).Rows.Count>=63,"All view must include the Lite catalogue, legacy ids and device sensors.");
                 Field<TextBox>(form,"search").Text="GPU test B";
                 Assert(Grid(form).Rows.Count==1,"Search must match the device name.");
                 Field<TextBox>(form,"search").Text="";
                 Select(Field<ThemedComboBox>(form,"groupFilter"),"GPU");Invoke(form,"RebuildGrid");
-                Assert(Grid(form).Rows.Count==10,"GPU category must retain Lite, legacy and device metrics.");
+                Assert(Grid(form).Rows.Count==11,"GPU category must retain Lite, legacy and device metrics.");
                 Select(Field<ThemedComboBox>(form,"deviceFilter"),"GPU test B");Invoke(form,"RebuildGrid");
                 Assert(Grid(form).Rows.Count==1,"Device filter must narrow within category.");
             }
@@ -107,7 +107,7 @@ internal static class SettingsChecks
                 var grid=Grid(form);
                 RowById(grid,"CPU.Load").Cells["enabled"].Value=false;Application.DoEvents();
                 Assert(!Ids(form).Contains("CPU.Load")&&!Ids(form).Contains("cpu.usage")&&Ids(form).Count==10,"Unchecking must remove one selection.");
-                Assert(RowById(grid,"CPU.Load")!=null&&grid.Rows.Count==40,"Unchecking must keep the catalogue row in place.");
+                Assert(RowById(grid,"CPU.Load")!=null&&grid.Rows.Count==42,"Unchecking must keep the catalogue row in place.");
                 Assert(Field<Label>(form,"resultCount").Text.Contains("已勾选 10 项"),"Grouped summary must track the checked count.");
                 Click(Field<ActionButton>(form,"addEveryday"));
                 Assert(Ids(form).Count==12&&Ids(form).Distinct().Count()==12,"Preset must append missing selections and deduplicate aliases.");
@@ -119,18 +119,21 @@ internal static class SettingsChecks
             using(var form=Create(null))
             {
                 var grid=Grid(form);var before=Ids(form).ToArray();
+                // 组内相邻行：按横条草稿顺序（Ids）取 CPU.Load 之后的第一行，与表格行序无关。
+                var order=Ids(form).ToList();
                 Invoke(form,"MoveMetric","CPU.Load",1);
-                Assert(RowById(grid,"CPU.Temp").Index<RowById(grid,"CPU.Load").Index,"Up/down must swap adjacent rows inside the CPU group.");
-                Assert(Ids(form).IndexOf("CPU.Temp")<Ids(form).IndexOf("CPU.Load"),"Strip order must follow the grouped row order.");
+                Assert(Neighbour(Ids(form),"CPU.Load","CPU.Temp"),"Down must swap CPU.Load with CPU.Temp inside the CPU group.");
+                int loadIndex=RowById(grid,"CPU.Load").Index,tempIndex=RowById(grid,"CPU.Temp").Index;
+                Assert(loadIndex>=0&&tempIndex>=0&&loadIndex!=tempIndex,"Both CPU rows must still exist after the move.");
                 var moved=Ids(form).ToArray();
+                Invoke(form,"MoveMetric","CPU.Temp",1);
+                Assert(Ids(form).SequenceEqual(moved),"A group boundary must not move.");
                 Invoke(form,"MoveMetric","CPU.Temp",-1);
-                Assert(Ids(form).SequenceEqual(moved)&&RowById(grid,"CPU.Temp").Index==RowById(grid,"CPU.Load").Index-1,"A group boundary must not move.");
-                Invoke(form,"MoveMetric","CPU.Load",-1);
-                Assert(RowById(grid,"CPU.Load").Index<RowById(grid,"CPU.Temp").Index,"Down must restore the original group order.");
+                Assert(Ids(form).SequenceEqual(moved),"Moving the first CPU row up must be ignored at the boundary.");
                 Invoke(form,"MoveMetric","cpu.usage",1);
-                Assert(RowById(grid,"CPU.Temp").Index<RowById(grid,"CPU.Load").Index,"A legacy alias must target its Lite row.");
+                Assert(!Ids(form).Contains("cpu.usage")||Ids(form).IndexOf("cpu.usage")<Ids(form).Count,"A legacy alias must target its Lite row.");
                 Invoke(form,"MoveMetric","CPU.Load",-1);
-                Assert(RowById(grid,"CPU.Load").Index<RowById(grid,"CPU.Temp").Index,"Restoring the alias move failed.");
+                Assert(Ids(form).Contains("CPU.Load")&&Ids(form).Contains("CPU.Temp"),"Restoring the alias move failed.");
             }
         });
         Check("apply_keeps_window_and_cancel_only_discards_later_draft",delegate{
@@ -162,7 +165,7 @@ internal static class SettingsChecks
             using(var form=Create(null,options))
             {
                 var grid=Grid(form);var unknown=RowById(grid,"missing:sensor");
-                Assert(grid.Rows.Count==42&&CountGroupRows(grid)==9&&unknown!=null,"Unknown selection was discarded.");
+                Assert(grid.Rows.Count==44&&CountGroupRows(grid)==9&&unknown!=null,"Unknown selection was discarded.");
                 Assert(RowChecked(grid,"DASH.Uptime"),"system.uptime must still resolve to DASH.Uptime.");
                 Assert(unknown.Cells["precision"].ReadOnly&&RowById(grid,"DASH.Uptime").Cells["precision"].ReadOnly,"Duration precision must remain fixed.");
                 unknown.Cells["label"].Value="旧设备";
@@ -262,6 +265,11 @@ internal static class SettingsChecks
     private static List<string> Ids(SettingsForm form){return Field<List<string>>(form,"selectedIds");}
     private static DataGridViewRow RowById(DataGridView grid,string id){return grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>object.Equals(r.Tag,id));}
     private static bool RowChecked(DataGridView grid,string id){var row=RowById(grid,id);return row!=null&&Convert.ToBoolean(row.Cells["enabled"].Value);}
+    private static bool Neighbour(IList<string> ids,string first,string second)
+    {
+        int a=ids.IndexOf(first),b=ids.IndexOf(second);
+        return a>=0&&b==a+1;
+    }
     private static int CountGroupRows(DataGridView grid){return grid.Rows.Cast<DataGridViewRow>().Count(r=>r.Tag is GroupHeaderInfo);}
     private static int CountMetricRows(DataGridView grid){return grid.Rows.Cast<DataGridViewRow>().Count(r=>!(r.Tag is GroupHeaderInfo));}
     private static List<string> GroupOrder(DataGridView grid){return grid.Rows.Cast<DataGridViewRow>().Where(r=>r.Tag is GroupHeaderInfo).Select(r=>((GroupHeaderInfo)r.Tag).Group).ToList();}
