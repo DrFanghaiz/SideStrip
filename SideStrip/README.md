@@ -54,14 +54,16 @@
 构建前退出 SideStrip。在 PowerShell 7 中运行：
 
 ```powershell
-.\build.ps1 -OutputPath bin-v2.0
+.\build.ps1 -OutputPath bin-v2.2
+.\build.ps1 -OutputPath bin-v2.2 -ZipPath .\dist\SideStrip-v2.2-win64.zip   # 出发布包
+.\verification\v0.7\settings-apply-checks.ps1 -Run
 .\verification\v0.6\settings-checks.ps1 -Run
 .\verification\v0.4.1\compact-checks.ps1 -Run
 ```
 
-`build.ps1` 使用 `/win32manifest` 将 `app.manifest`（版本 **2.0.0.0**）编入 EXE。运行环境仍是 Windows 自带 .NET Framework x64、WinForms/GDI+，没有 WebView、Electron 或额外前端运行时。`.vendor/LibreHardwareMonitor-0.9.6` 保留固定版本运行库、来源和许可证。
+`build.ps1` 使用 `/win32manifest` 将 `app.manifest` 编入 EXE，并把程序集版本（**2.2.0.0**，见 `AssemblyInfo.cs`）写进文件属性。运行环境仍是 Windows 自带 .NET Framework x64、WinForms/GDI+，没有 WebView、Electron 或额外前端运行时。`.vendor/LibreHardwareMonitor-0.9.6` 保留固定版本运行库、来源和许可证。`-ZipPath` 只把 `SideStrip.exe`、运行库 DLL 与 `PACKAGING.txt` 打进压缩包，截图和检查产物不进发布件。
 
-当前定向检查共两项：`verification/v0.6/settings-checks.ps1 -Run` 覆盖 **10 项设置 UI**（同源码合成界面，不启动采集器、不注册 AppBar、不写用户配置）；`verification/v0.4.1/compact-checks.ps1 -Run` 覆盖 **8 项横条紧凑布局**，需要真实 144 DPI 副屏。`verification/` 仅保留当前两项检查及其证据；早期版本（v0.2–v0.4）的报告已从工作区移除，历史版本见 git 记录。
+当前定向检查共三项：`verification/v0.7/settings-apply-checks.ps1 -Run` 覆盖 **5 项设置行为**（应用只回调一次、配置往返与迁移/损坏回退、非法草稿拦截、穿透与托盘互斥、分类导航）；`verification/v0.6/settings-checks.ps1 -Run` 覆盖 **10 项设置 UI**；`verification/v0.4.1/compact-checks.ps1 -Run` 覆盖 **8 项横条紧凑布局**，需要真实 144 DPI 副屏。三项都用 `csc.exe` 直接编译生产源文件，不启动采集器、不注册 AppBar、不写用户配置。套件说明与未自动化的人工验收项见 `verification/README.md`；早期版本（v0.2–v0.4）的报告已从工作区移除，历史版本见 git 记录。版本变更见 `CHANGELOG.md`。
 
 早期 v0.3 三案评审稿已移除（仍可从 git 历史找回），其 72 DIP 横条与单页设置不代表当前实现。曾参考官方 LiteMonitor v1.3.6 的交互设计（下载来源及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`），未复制其源码。
 
