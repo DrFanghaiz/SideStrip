@@ -32,7 +32,11 @@ internal sealed class SettingsForm : Form
     private readonly Font bodyFont,smallFont,navFont,titleFont,groupFont,cardTitleFont,aboutValueFont;
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
-    private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
+    private readonly PagePanel mainPage=new PagePanel(),metricPage=new PagePanel(),appearancePage=new PagePanel(),thresholdPage=new PagePanel(),collectionPage=new PagePanel(),aboutPage=new PagePanel();
+    private System.Windows.Forms.Timer pageFade;
+    private Control fadingPage;
+    private int fadeStep;
+    private const int FadeSteps=5;
     private readonly SettingCard mainCard=new SettingCard(),styleCard=new SettingCard(),previewCard=new SettingCard(),thresholdCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
     private readonly ThemedComboBox groupPicker=new ThemedComboBox();
     private readonly GlyphButton groupUp=new GlyphButton(),groupDown=new GlyphButton();
@@ -1134,6 +1138,38 @@ internal sealed class SettingsForm : Form
         Arrange();
         if(index==1)RefreshPreview();
         if(index==3)RefreshThresholds();
+        BeginPageFade(pages[index]);
+    }
+    private static void SetPageOpacity(Control page,float value)
+    {
+        var fading=page as PagePanel;
+        if(fading!=null)fading.Opacity=value;
+    }
+    // 220ms 四点二次缓出淡入：六步，透明度按 1-(1-t)^4 递进。
+    private void BeginPageFade(Control page)
+    {
+        if(page==null||page.IsDisposed)return;
+        if(pageFade==null)
+        {
+            pageFade=new System.Windows.Forms.Timer();pageFade.Interval=44;
+            pageFade.Tick+=delegate
+            {
+                if(fadingPage==null||fadingPage.IsDisposed){pageFade.Stop();fadingPage=null;return;}
+                fadeStep++;
+                if(fadeStep>=FadeSteps)
+                {
+                    SetPageOpacity(fadingPage,1f);pageFade.Stop();
+                    var done=fadingPage;fadingPage=null;done.Invalidate(true);return;
+                }
+                double t=fadeStep/(double)FadeSteps;
+                SetPageOpacity(fadingPage,(float)(1-Math.Pow(1-t,4)));
+                fadingPage.Invalidate(true);
+            };
+        }
+        if(fadingPage!=null&&fadingPage!=page)SetPageOpacity(fadingPage,1f);
+        fadingPage=page;fadeStep=0;
+        SetPageOpacity(page,0.35f);
+        pageFade.Stop();pageFade.Start();
     }
     public void UpdateMetrics(MetricInfo[] metrics,string message,bool isDiscovering)
     {
@@ -1465,7 +1501,9 @@ internal sealed class SettingsForm : Form
         thresholdGrid.DefaultCellStyle.SelectionBackColor=colors.Hover;thresholdGrid.DefaultCellStyle.SelectionForeColor=colors.Ink;
         thresholdGrid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;thresholdGrid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         thresholdGrid.ColumnHeadersDefaultCellStyle.Font=smallFont;thresholdGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
-        thresholdGrid.EnableHeadersVisualStyles=false;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
+        thresholdGrid.EnableHeadersVisualStyles=false;thresholdGrid.ScrollBars=ScrollBars.Vertical;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
+        thresholdGrid.BackgroundColor=colors.Surface;thresholdGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
+        Native.SetWindowTheme(thresholdGrid.Handle,colors.Dark?"DarkMode_Explorer":null,null);
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
         foreach(var card in new[]{mainCard,styleCard,previewCard,thresholdCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
@@ -1595,6 +1633,9 @@ internal sealed class SettingCard : Control
         SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
         TabStop=false;
     }
+    private float opacity=1f;
+    public void SetCardOpacity(float value){opacity=Math.Max(0f,Math.Min(1f,value));}
+    public float CardOpacity{get{return opacity;}}
     private int Pad{get{return (int)Math.Round(20*ScaleFactor);}}
     // 卡头总高度：上内边距 + 标题行 + 标题到内容的间距；无标题时为 0。
     public int HeaderHeight()
@@ -1613,5 +1654,42 @@ internal sealed class SettingCard : Control
         if(!string.IsNullOrEmpty(CardTitle))
             TextRenderer.DrawText(g,CardTitle,TitleFont??Font,new Rectangle(pad,pad,Width-2*pad,titleH),Colors.Ink,
                 TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis);
+    }
+}
+
+// 页面容器：整页按 alpha 重绘，用于切换页时的淡入。
+internal sealed class PagePanel : Panel
+{
+    private float opacity=1f;
+    public PagePanel()
+    {
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+        DoubleBuffered=true;
+    }
+    public float Opacity
+    {
+        get{return opacity;}
+        set
+        {
+            value=Math.Max(0f,Math.Min(1f,value));
+            if(Math.Abs(opacity-value)<0.004f)return;
+            opacity=value;Invalidate();
+        }
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(opacity>=0.999f){base.OnPaint(e);return;}
+        var g=e.Graphics;
+        using(var bmp=new Bitmap(Math.Max(1,Width),Math.Max(1,Height)))
+        {
+            DrawToBitmap(bmp,new Rectangle(0,0,bmp.Width,bmp.Height));
+            var matrix=new System.Drawing.Imaging.ColorMatrix();
+            matrix.Matrix33=opacity;
+            using(var attrs=new System.Drawing.Imaging.ImageAttributes())
+            {
+                attrs.SetColorMatrix(matrix,System.Drawing.Imaging.ColorMatrixFlag.Default,System.Drawing.Imaging.ColorAdjustType.Bitmap);
+                g.DrawImage(bmp,new Rectangle(0,0,Width,Height),0,0,bmp.Width,bmp.Height,GraphicsUnit.Pixel,attrs);
+            }
+        }
     }
 }

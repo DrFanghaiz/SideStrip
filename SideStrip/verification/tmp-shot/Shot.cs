@@ -35,12 +35,16 @@ internal static class Shot
                 select.Invoke(form,new object[]{1});Application.DoEvents();
                 FireClick(form,"groupDown");Application.DoEvents();
                 using(var b2=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(b2,new Rectangle(Point.Empty,form.Size));b2.Save(Path.Combine(output,"bar-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);}
+                // 淡入中途：切页后立刻抓一张，验证 PagePanel 的 mid-fade 渲染不抛异常。
+                select.Invoke(form,new object[]{2});Application.DoEvents();
+                using(var b3=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(b3,new Rectangle(Point.Empty,form.Size));b3.Save(Path.Combine(output,"fade-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);}
                 select.Invoke(form,new object[]{3});Application.DoEvents();
                 using(var bmp=new Bitmap(form.Width,form.Height))
                 {
                     form.DrawToBitmap(bmp,new Rectangle(Point.Empty,form.Size));
                     bmp.Save(Path.Combine(output,"threshold-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);
                 }
+                Console.WriteLine("threshold shot "+theme+" "+DateTime.Now.ToString("HH:mm:ss.fff"));
             }
         }
         Console.WriteLine("done");
