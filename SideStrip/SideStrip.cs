@@ -411,13 +411,44 @@ internal sealed class MonitorBar : Form
         int next=enabled?(style|0x20):(style&~0x20);
         if(next!=style)Native.SetWindowLong(Handle,-20,next);
     }
+    // 开机启动改用计划任务：本程序清单要求管理员权限，若写入 HKCU Run，
+    // 每次登录都会弹 UAC（或被策略静默拦截）。登录触发的最高权限计划任务
+    // 由任务计划服务直接以提权身份启动，不再打扰用户。
+    private const string AutoStartTask = "SideStrip";
     private static void ApplyAutoStart(bool enabled)
     {
-        using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true))
+        if(enabled)
         {
-            if(key==null)return;
-            if(enabled)key.SetValue("SideStrip","\""+Application.ExecutablePath+"\"",RegistryValueKind.String);
-            else if(key.GetValue("SideStrip")!=null)key.DeleteValue("SideStrip",false);
+            string argument = "/Create /TN \"" + AutoStartTask + "\" /TR \"\\\"" + Application.ExecutablePath +
+                "\\\"\" /SC ONLOGON /RL HIGHEST /F";
+            RunSchtasks(argument);
+        }
+        else
+        {
+            // 同时清理旧版写入的 HKCU Run 项，避免升级后双份自启。
+            using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true))
+                if(key!=null&&key.GetValue(AutoStartTask)!=null)key.DeleteValue(AutoStartTask,false);
+            RunSchtasks("/Delete /TN \"" + AutoStartTask + "\" /F");
+        }
+    }
+    private static void RunSchtasks(string argument)
+    {
+        var info=new ProcessStartInfo("schtasks.exe",argument)
+        {
+            CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden,
+            RedirectStandardOutput=true,RedirectStandardError=true
+        };
+        using(var process=Process.Start(info))
+        {
+            if(process==null)throw new InvalidOperationException("无法启动任务计划服务客户端 schtasks.exe。");
+            process.WaitForExit(15000);
+            if(!process.HasExited)throw new InvalidOperationException("任务计划操作超时（15 秒）。");
+            if(process.ExitCode!=0)
+            {
+                string detail=process.StandardError.ReadToEnd().Trim();
+                if(detail.Length==0)detail=process.StandardOutput.ReadToEnd().Trim();
+                throw new InvalidOperationException("任务计划操作失败（exit "+process.ExitCode+"）："+detail);
+            }
         }
     }
     private void ToggleClickThrough()

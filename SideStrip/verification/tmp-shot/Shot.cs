@@ -26,10 +26,12 @@ internal static class Shot
                 form.Show();form.UpdatePermission("PawnIO 设备可访问（管理员会话）");Application.DoEvents();
                 var select=typeof(SettingsForm).GetMethod("SelectPage",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
                 select.Invoke(form,new object[]{1});Application.DoEvents();
+                using(var b2=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(b2,new Rectangle(Point.Empty,form.Size));b2.Save(Path.Combine(output,"bar-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);}
+                select.Invoke(form,new object[]{3});Application.DoEvents();
                 using(var bmp=new Bitmap(form.Width,form.Height))
                 {
                     form.DrawToBitmap(bmp,new Rectangle(Point.Empty,form.Size));
-                    bmp.Save(Path.Combine(output,"preview-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);
+                    bmp.Save(Path.Combine(output,"threshold-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);
                 }
             }
         }

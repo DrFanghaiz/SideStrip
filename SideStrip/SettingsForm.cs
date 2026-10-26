@@ -33,7 +33,9 @@ internal sealed class SettingsForm : Form
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
     private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
-    private readonly SettingCard mainCard=new SettingCard(),styleCard=new SettingCard(),previewCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
+    private readonly SettingCard mainCard=new SettingCard(),styleCard=new SettingCard(),previewCard=new SettingCard(),thresholdCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
+    private readonly SegmentedChoice thresholdScope=new SegmentedChoice(new[]{"已选指标","全部指标"});
+    private readonly ActionButton thresholdClear=new ActionButton(),thresholdPreset=new ActionButton();
     private readonly Panel statusFrame=new Panel();
     private readonly Panel summary=new Panel(),detailPanel=new Panel(),gridHost=new Panel(),legacy=new Panel(),searchFrame=new Panel();
     private readonly Label[] pageTitles=new Label[6],pageDescs=new Label[6];
@@ -229,11 +231,19 @@ internal sealed class SettingsForm : Form
         clickThroughChoice.SelectedIndexChanged+=delegate{if(initialized){if(clickThroughChoice.SelectedIndex==1&&trayIconChoice.SelectedIndex==0)trayIconChoice.SelectedIndex=1;Changed();}};
 
         pageTitles[3]=LabelAt(thresholdPage,"阈值",24,18,320,30,titleFont);pageTitles[3].Name="thresholdTitle";
-        pageDescs[3]=LabelAt(thresholdPage,"为数值型指标设置警告与严重阈值，超出后横条数值按档位变色。",24,48,512,16,smallFont);
+        pageDescs[3]=LabelAt(thresholdPage,"为数值型指标设置警告与严重阈值，超出后横条数值按档位变色。",24,48,560,16,smallFont);
+        thresholdPage.Controls.Add(Card(thresholdCard,"数值阈值"));
         ConfigureThresholdGrid();
-        thresholdGrid.Name="thresholdGrid";thresholdPage.Controls.Add(thresholdGrid);
+        thresholdGrid.Name="thresholdGrid";thresholdCard.Controls.Add(thresholdGrid);
         thresholdGrid.CellEndEdit+=ThresholdEdited;
-        thresholdHint=LabelAt(thresholdPage,"双击单元格填写数字；到达阈值后横条数值变色；严重阈值必须大于警告阈值。",24,0,560,16,smallFont);
+        SegmentAt(thresholdCard,thresholdScope,"thresholdScope","阈值范围",20,0,220,30);
+        thresholdScope.SelectedIndex=0;
+        ButtonAt(thresholdCard,thresholdPreset,"thresholdPreset","推荐值",0,0,80);thresholdPreset.Quiet=true;
+        ButtonAt(thresholdCard,thresholdClear,"thresholdClear","清空",0,0,64);thresholdClear.Quiet=true;
+        thresholdScope.SelectedIndexChanged+=delegate{if(initialized){RebuildThresholdScope();RefreshThresholds();}};
+        thresholdPreset.Click+=delegate{if(!initialized)return;ApplyRecommendedThresholds();RefreshThresholds();Changed();};
+        thresholdClear.Click+=delegate{if(!initialized)return;ClearVisibleThresholds();RefreshThresholds();Changed();};
+        thresholdHint=LabelAt(thresholdPage,"双击单元格填写数字；“—”表示未设置；严重阈值必须大于警告阈值。",24,0,560,16,smallFont);
         RefreshThresholds();
 
         pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
@@ -594,11 +604,17 @@ internal sealed class SettingsForm : Form
         previewCaption.SetBounds(inner-pad-P(260),pad-2,P(260),P(16));
         previewCard.SetBounds(m,ay,inner,Math.Min(cy+preview.Height+pad,previewMax));
 
-        int thTop=P(76),thHintH=P(20);
-        // 表格底部留一整行高度，避免最后一行被提示文字压住。
-        int thH=Math.Max(P(160),pageH-thTop-thHintH-P(24));
-        thresholdGrid.SetBounds(m,thTop,inner,thH);
-        thresholdHint.SetBounds(m,thTop+thH+P(8),inner,thHintH);
+        // 阈值页：一张卡片（卡头 + 工具行 + 表格），表格随页高伸缩。
+        int thTop=contentTop,thHintH=P(18);
+        int thBottom=pageH-thHintH-P(8);
+        thresholdCard.SetBounds(m,thTop,inner,Math.Max(P(200),thBottom-thTop));
+        int thTool=thresholdCard.HeaderHeight();
+        thresholdScope.SetBounds(pad,thTool,Math.Max(P(180),P(200)),ctrlH);
+        thresholdPreset.SetBounds(inner-pad-P(80)-P(8)-P(64),thTool,P(80),ctrlH);
+        thresholdClear.SetBounds(inner-pad-P(64),thTool,P(64),ctrlH);
+        int thGridTop=thTool+ctrlH+P(8);
+        thresholdGrid.SetBounds(pad,thGridTop,inner-2*pad,Math.Max(P(120),thresholdCard.Height-thGridTop-pad));
+        thresholdHint.SetBounds(m,pageH-thHintH,inner,thHintH);
 
         // 硬件：采集与硬件状态两张卡。
         int hy=contentTop;
@@ -1173,6 +1189,26 @@ internal sealed class SettingsForm : Form
             new DataGridViewTextBoxColumn{Name="thresholdCrit",HeaderText="严重",Width=P(96),SortMode=DataGridViewColumnSortMode.NotSortable}
         });
     }
+    private bool ThresholdScopeAll{get{return thresholdScope!=null&&thresholdScope.SelectedIndex==1;}}
+
+    // 阈值页的行集合：已选指标，或全部数值型目录项（含未选）。
+    private List<string> ThresholdIds()
+    {
+        var ids=new List<string>();
+        if(ThresholdScopeAll)
+        {
+            foreach(var item in MetricCatalog.LiteItems())
+            {
+                if(item.Unit.Length==0||MetricCatalog.LiteIsUnsupported(item.Id))continue;
+                ids.Add(item.Id);
+            }
+            foreach(var key in draft.Thresholds.Keys)
+                if(!ids.Contains(key)&&Find(key).Unit.Length!=0)ids.Add(key);
+        }
+        else ids.AddRange(selectedIds);
+        return ids;
+    }
+
     private void RefreshThresholds()
     {
         if(colors==null)return;
@@ -1180,18 +1216,59 @@ internal sealed class SettingsForm : Form
         try
         {
             thresholdGrid.Rows.Clear();
-            foreach(string id in selectedIds)
+            foreach(string id in ThresholdIds())
             {
                 var item=Find(id);
                 if(item.Unit.Length==0)continue;
                 MetricThreshold threshold;draft.Thresholds.TryGetValue(id,out threshold);
-                int row=thresholdGrid.Rows.Add(item.Name+(item.Unit.Length==0?"":" ("+item.Unit+")"),
+                int row=thresholdGrid.Rows.Add(item.Name+" ("+item.Unit+")",
                     threshold==null?"—":ThresholdText(threshold.Warn),threshold==null?"—":ThresholdText(threshold.Crit));
                 thresholdGrid.Rows[row].Tag=id;
+                if(!selectedIds.Contains(id))thresholdGrid.Rows[row].Cells[0].Style.ForeColor=colors.Muted;
             }
             thresholdGrid.ClearSelection();thresholdGrid.CurrentCell=null;
         }
         finally{updating=false;}
+    }
+
+    private void RebuildThresholdScope() { /* 范围切换后由 RefreshThresholds 重算行集 */ }
+
+    // 推荐值按单位给出保守档位；不适合设阈值的单位（B/s、s、RPM、MHz、V、A、GiB 显存）保持不设置。
+    private void ApplyRecommendedThresholds()
+    {
+        foreach(string id in ThresholdIds())
+        {
+            var item=Find(id);
+            double warn=0,crit=0;
+            string unit=item.Unit;
+            if(unit=="%")
+            {
+                if(item.Id=="memory.used"||item.Id=="MEM.Load"){warn=85;crit=95;}
+                else if(item.Id=="GPU.Load"||item.Id=="gpu.usage"){warn=85;crit=95;}
+                else{warn=80;crit=95;}
+            }
+            else if(unit=="°C")
+            {
+                if(item.Id=="CPU.Temp"||item.Id=="cpu.temperature"){warn=80;crit=90;}
+                else if(item.Id=="GPU.Temp"||item.Id=="gpu.temperature"){warn=78;crit=86;}
+                else{warn=80;crit=90;}
+            }
+            else if(unit=="W")
+            {
+                if(item.Id=="CPU.Power"){warn=90;crit=110;}
+                else if(item.Id=="GPU.Power"){warn=130;crit=150;}
+            }
+            else continue;
+            if(warn<=0||crit<=warn)continue;
+            MetricThreshold threshold;
+            if(!draft.Thresholds.TryGetValue(id,out threshold)){threshold=new MetricThreshold();draft.Thresholds[id]=threshold;}
+            threshold.Warn=warn;threshold.Crit=crit;
+        }
+    }
+
+    private void ClearVisibleThresholds()
+    {
+        foreach(string id in ThresholdIds())draft.Thresholds.Remove(id);
     }
     private static string ThresholdText(double value){return value>0?value.ToString("0.##"):"—";}
     // 未设置的阈值统一画成 11px Muted 的“—”，与站点其余说明文字一致。
@@ -1309,7 +1386,7 @@ internal sealed class SettingsForm : Form
         thresholdGrid.EnableHeadersVisualStyles=false;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
-        foreach(var card in new[]{mainCard,styleCard,previewCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
+        foreach(var card in new[]{mainCard,styleCard,previewCard,thresholdCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
         hoverRow=-1;
         foreach(DataGridViewRow row in grid.Rows)
         {
