@@ -750,7 +750,7 @@ internal sealed class StripPreview : Control
     private StripLayoutResult layout;
     private string failure;
     private float dpiScale=1;
-    private Font labelFont,valueFont,unitFont;
+    private Font labelFont,valueFont,unitFont,groupTitleFont;
     private bool resizing;
 
     public StripPreview()
@@ -779,6 +779,30 @@ internal sealed class StripPreview : Control
     private static int TextWidth(IDeviceContext context,string text,Font font)
     {return TextRenderer.MeasureText(context,text,font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;}
 
+    // 与正式横条同构：按分组拼连续 id（组头 + 组内数值），用真实布局算法逐组测量。
+    private sealed class PreviewGroup
+    {
+        public string Key,Title;
+        public readonly List<MetricInfo> Items=new List<MetricInfo>();
+    }
+
+    private List<PreviewGroup> Groups()
+    {
+        var map=new Dictionary<string,PreviewGroup>(StringComparer.Ordinal);
+        foreach(string id in draft.MetricIds)
+        {
+            var item=Find(id);string key=StripLayout.GroupKey(id);
+            PreviewGroup group;
+            if(!map.TryGetValue(key,out group)){group=new PreviewGroup{Key=key,Title=StripLayout.GroupTitle(key)};map[key]=group;}
+            group.Items.Add(item);
+        }
+        var order=new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
+        var list=new List<PreviewGroup>();
+        foreach(string key in order){PreviewGroup group;if(map.TryGetValue(key,out group))list.Add(group);}
+        foreach(var pair in map)if(Array.IndexOf(order,pair.Key)<0)list.Add(pair.Value);
+        return list;
+    }
+
     private void Rebuild()
     {
         layout=null;failure=null;
@@ -787,24 +811,46 @@ internal sealed class StripPreview : Control
         if(ids==null||ids.Length==0){failure="尚未选择指标";UpdateHeight();Invalidate();return;}
         try
         {
-            var widths=new int[ids.Length];
+            var groups=Groups();
+            var keys=new string[groups.Count];
+            var widths=new int[groups.Count];
             using(var context=CreateGraphics())
-            using(var labels=new Font("Microsoft YaHei UI",11*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
-            using(var values=new Font("Segoe UI",13.5f*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
-                for(int i=0;i<ids.Length;i++)widths[i]=Measure(context,Find(ids[i]),labels,values);
-            layout=StripLayout.Create(ids,widths,screen.Bounds.Width,5000,dpiScale);
+            using(var titles=new Font("Microsoft YaHei UI",GroupSize,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var labels=new Font("Microsoft YaHei UI",LabelSize,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var values=new Font(ValueFamily,ValueSize,ValueStyle,GraphicsUnit.Pixel))
+            {
+                for(int i=0;i<groups.Count;i++)
+                {
+                    keys[i]=groups[i].Key;
+                    widths[i]=MeasureGroup(context,groups[i],titles,labels,values);
+                }
+            }
+            layout=StripLayout.Create(keys,widths,screen.Bounds.Width,5000,dpiScale);
         }
         catch(ArgumentException error){failure=error.Message;}
         UpdateHeight();Invalidate();
     }
 
-    private int Measure(IDeviceContext context,MetricInfo item,Font labels,Font values)
+    // 与 SideStrip.SetFonts 相同的派生规则：标签=字号-2.5、单位=字号-3、组标题=字号-2。
+    private float ValueSize{get{float size=draft.BarFontSize>=9?draft.BarFontSize:13.5f;return size*dpiScale;}}
+    private float LabelSize{get{float size=draft.BarFontSize>=9?draft.BarFontSize:13.5f;return Math.Max(8f,size-2.5f)*dpiScale;}}
+    private float UnitSize{get{float size=draft.BarFontSize>=9?draft.BarFontSize:13.5f;return Math.Max(7f,size-3f)*dpiScale;}}
+    private float GroupSize{get{float size=draft.BarFontSize>=9?draft.BarFontSize:13.5f;return Math.Max(8f,size-2f)*dpiScale;}}
+    private string ValueFamily{get{return string.IsNullOrEmpty(draft.BarFont)?"Segoe UI":draft.BarFont;}}
+    private FontStyle ValueStyle{get{return draft.BarFontBold?FontStyle.Bold:FontStyle.Regular;}}
+
+    private int MeasureGroup(IDeviceContext context,PreviewGroup group,Font titles,Font labels,Font values)
     {
-        var style=draft.StyleFor(item.Id);
-        var named=item.Copy();named.ShortName=MetricCatalog.DisplayName(item,style);
-        int valueWidth=Math.Max(TextWidth(context,MetricCatalog.Reserve(item,style),values),TextWidth(context,MetricCatalog.Format(item,style),values));
-        int nameWidth=Math.Min((int)Math.Round(126*dpiScale),TextWidth(context,named.ShortName,labels));
-        return nameWidth+valueWidth+(int)Math.Round(2*dpiScale)+2*(int)Math.Round(4*dpiScale);
+        int width=(int)Math.Round(TextWidth(context,group.Title,titles)+12*dpiScale);
+        foreach(var item in group.Items)
+        {
+            var style=draft.StyleFor(item.Id);
+            string prefix=StripLayout.GroupPrefix(group.Key,item);
+            if(prefix.Length!=0)width+=(int)Math.Round(TextWidth(context,prefix,labels)+4*dpiScale);
+            int valueWidth=Math.Max(TextWidth(context,MetricCatalog.Reserve(item,style),values),TextWidth(context,MetricCatalog.Format(item,style),values));
+            width+=valueWidth+(int)Math.Round(8*dpiScale);
+        }
+        return width;
     }
 
     private void UpdateHeight()
@@ -824,8 +870,10 @@ internal sealed class StripPreview : Control
         if(labelFont!=null&&valueFont!=null&&unitFont!=null&&Math.Abs(labelFont.Size-labelSize)<0.05f&&Math.Abs(valueFont.Size-valueSize)<0.05f&&Math.Abs(unitFont.Size-unitSize)<0.05f)return;
         if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
         labelFont=new Font("Microsoft YaHei UI",labelSize,FontStyle.Regular,GraphicsUnit.Pixel);
-        valueFont=new Font("Segoe UI",valueSize,FontStyle.Regular,GraphicsUnit.Pixel);
-        unitFont=new Font("Segoe UI",unitSize,FontStyle.Regular,GraphicsUnit.Pixel);
+        valueFont=new Font(ValueFamily,valueSize,ValueStyle,GraphicsUnit.Pixel);
+        unitFont=new Font(ValueFamily,unitSize,FontStyle.Regular,GraphicsUnit.Pixel);
+        if(groupTitleFont!=null)groupTitleFont.Dispose();
+        groupTitleFont=new Font("Microsoft YaHei UI",Math.Max(8f,draft.BarFontSize-2f)*dpiScale*factor,FontStyle.Bold,GraphicsUnit.Pixel);
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -849,46 +897,80 @@ internal sealed class StripPreview : Control
         Ui.Lift(g,card,10*ScaleFactor,16);
         Ui.Fill(g,Colors.Bar,card,10*ScaleFactor);
         using(var path=Ui.Round(card,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
-        int cap=(int)Math.Round(126*dpiScale*factor),pad2=(int)Math.Round(2*dpiScale*factor),gap=(int)Math.Round(4*dpiScale*factor),pad8=(int)Math.Round(8*dpiScale*factor);
         var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.Left|TextFormatFlags.VerticalCenter;
+        // 分组绘制：组标题 + 组内「前缀 数值 单位」，组间发丝线；与正式横条同一数据源与配色。
+        var groups=Groups();
+        int gi=0;
         for(int i=0;i<layout.Cells.Length;i++)
         {
             var cell=layout.Cells[i];var b=cell.Bounds;
             int x=(int)Math.Round(b.X*factor),y=(int)Math.Round(b.Y*factor);
             int w=(int)Math.Round(b.Width*factor),h=(int)Math.Round(b.Height*factor);
-            var item=Find(cell.Id);var style=draft.StyleFor(cell.Id);
-            string name=MetricCatalog.DisplayName(item,style);
-            int nameWidth=Math.Min(cap,TextWidth(g,name,labelFont));
-            var nameRect=new Rectangle(x+pad2,y,nameWidth,h);
-            var valueRect=new Rectangle(nameRect.Right+gap,y,x+w-nameRect.Right-pad8,h);
-            string text=MetricCatalog.Format(item,style);
-            if(text=="—")TextRenderer.DrawText(g,text,valueFont,valueRect,Colors.Muted,flags);
-            else if(item.Unit=="s")TextRenderer.DrawText(g,text,valueFont,valueRect,Colors.Ink,flags);
-            else
+            PreviewGroup group=groups[Math.Min(gi,groups.Count-1)];
+            int px=x+(int)Math.Round(2*dpiScale*factor);
+            int titleWidth=TextWidth(g,group.Title,groupTitleFont);
+            TextRenderer.DrawText(g,group.Title,groupTitleFont,new Rectangle(px,y,titleWidth,h),Colors.Muted,flags);
+            px+=titleWidth+(int)Math.Round(12*dpiScale*factor);
+            foreach(var item in group.Items)
             {
-                string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
-                int numberWidth=TextWidth(g,number,valueFont);
-                TextRenderer.DrawText(g,number,valueFont,new Rectangle(valueRect.X,valueRect.Y,numberWidth,valueRect.Height),Colors.Ink,flags);
-                if(unit.Length!=0)
+                var style=draft.StyleFor(item.Id);
+                string prefix=StripLayout.GroupPrefix(group.Key,item);
+                if(prefix.Length!=0)
                 {
-                    int unitGap=unit=="%"||unit=="°C"?0:(int)Math.Round(3*dpiScale*factor);
-                    var unitRect=new Rectangle(valueRect.X+numberWidth+unitGap,valueRect.Y,valueRect.Width-numberWidth-unitGap,valueRect.Height);
-                    if(unitRect.Width>0)TextRenderer.DrawText(g,unit,unitFont,unitRect,Colors.Muted,flags);
+                    int prefixWidth=TextWidth(g,prefix,labelFont);
+                    TextRenderer.DrawText(g,prefix,labelFont,new Rectangle(px,y,prefixWidth,h),Colors.Muted,flags);
+                    px+=prefixWidth+(int)Math.Round(4*dpiScale*factor);
                 }
+                string text=MetricCatalog.Format(item,style);
+                Color valueColor=ThresholdColor(item);
+                if(text=="—"){int tw=TextWidth(g,text,valueFont);TextRenderer.DrawText(g,text,valueFont,new Rectangle(px,y,tw,h),Colors.Muted,flags);px+=tw;}
+                else if(item.Unit=="s"){int tw=TextWidth(g,text,valueFont);TextRenderer.DrawText(g,text,valueFont,new Rectangle(px,y,tw,h),valueColor,flags);px+=tw;}
+                else
+                {
+                    string number,unit;MetricCatalog.SplitValue(text,out number,out unit);
+                    int numberWidth=TextWidth(g,number,valueFont);
+                    TextRenderer.DrawText(g,number,valueFont,new Rectangle(px,y,numberWidth,h),valueColor,flags);
+                    px+=numberWidth;
+                    if(unit.Length!=0)
+                    {
+                        int unitGap=unit=="%"||unit=="°C"?0:(int)Math.Round(3*dpiScale*factor);
+                        px+=unitGap;
+                        int unitWidth=TextWidth(g,unit,unitFont);
+                        TextRenderer.DrawText(g,unit,unitFont,new Rectangle(px,y,unitWidth,h),Colors.Muted,flags);
+                        px+=unitWidth;
+                    }
+                }
+                px+=(int)Math.Round(8*dpiScale*factor);
             }
-            TextRenderer.DrawText(g,name,labelFont,nameRect,Colors.Muted,flags);
-            bool last=i==layout.Cells.Length-1||layout.Cells[i+1].Bounds.Top!=b.Top;
-            if(!last)using(var pen=new Pen(Colors.Line))
-                g.DrawLine(pen,x+w-1,y+(int)Math.Round(7*dpiScale*factor),x+w-1,y+h-(int)Math.Round(7*dpiScale*factor));
+            gi++;
+            bool hasNext=i+1<layout.Cells.Length&&layout.Cells[i+1].Bounds.Top==b.Top;
+            if(hasNext)
+            {
+                int mx=x+w;
+                using(var pen=new Pen(Ui.Blend(Colors.Line,Colors.Background,0.55f)))
+                    g.DrawLine(pen,mx,y+(int)Math.Round(8*dpiScale*factor),mx,y+h-(int)Math.Round(8*dpiScale*factor));
+            }
         }
         int icon=(int)Math.Round(18*dpiScale*factor),inset=(int)Math.Round(9*dpiScale*factor);
         Ui.Icon(g,"settings",Colors.Muted,Width-(int)Math.Round(59*dpiScale*factor),inset,icon);
         Ui.Icon(g,"more",Colors.Muted,Width-(int)Math.Round(27*dpiScale*factor),inset,icon);
     }
 
+    // 预览与正式横条共用同一阈值语义：>=Warn 用警告色、>=Crit 用严重色。
+    private Color ThresholdColor(MetricInfo item)
+    {
+        MetricThreshold threshold;
+        if(draft==null||draft.Thresholds==null||!draft.Thresholds.TryGetValue(item.Id,out threshold))return Colors.Ink;
+        if(!item.Value.HasValue||item.Unit.Length==0)return Colors.Ink;
+        double value=item.Value.Value;
+        if(threshold.Crit>0&&value>=threshold.Crit)return Colors.Critical;
+        if(threshold.Warn>0&&value>=threshold.Warn)return Colors.Warn;
+        return Colors.Ink;
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if(disposing){if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();}
+        if(disposing){if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();if(groupTitleFont!=null)groupTitleFont.Dispose();}
         base.Dispose(disposing);
     }
 }

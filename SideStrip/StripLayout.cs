@@ -121,5 +121,32 @@ internal static class StripLayout
         }
     }
 
+    // 分组显示名与组内前缀：横条与设置预览共用，避免两处文案漂移。
+    internal static string GroupTitle(string key)
+    {
+        switch (key)
+        {
+            case "CPU": return "CPU";
+            case "GPU": return "GPU";
+            case "MEM": return "内存";
+            case "DISK": return "磁盘";
+            case "NET": return "网络";
+            case "BAT": return "电池";
+            case "SYS": return "系统";
+            default: return "其他";
+        }
+    }
+
+    internal static string GroupPrefix(string key, MetricInfo item)
+    {
+        if (key == "NET")
+            return item.ShortName.Contains("下") || item.Id.EndsWith(".Down", StringComparison.OrdinalIgnoreCase)
+                || item.Id.EndsWith(".download", StringComparison.OrdinalIgnoreCase) ? "↓" : "↑";
+        if (key == "DISK")
+            return item.ShortName.Contains("写") || item.Id.EndsWith(".Write", StringComparison.OrdinalIgnoreCase) ? "写" : "读";
+        if (key == "SYS") return item.ShortName;
+        return "";
+    }
+
     private static int Pixels(int dip, float scale) { return (int)Math.Round(dip * scale); }
 }

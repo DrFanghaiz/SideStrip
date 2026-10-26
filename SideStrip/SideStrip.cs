@@ -218,7 +218,7 @@ internal sealed class MonitorBar : Form
         foreach(string id in options.MetricIds)
         {
             var item=FindMetric(id);string key=StripLayout.GroupKey(id);
-            BarGroup group;if(!map.TryGetValue(key,out group)){group=new BarGroup{Key=key,Title=GroupTitle(key)};map[key]=group;}
+            BarGroup group;if(!map.TryGetValue(key,out group)){group=new BarGroup{Key=key,Title=StripLayout.GroupTitle(key)};map[key]=group;}
             group.Items.Add(item);group.Ids.Add(id);
         }
         var order=new[]{"CPU","GPU","MEM","DISK","NET","BAT","SYS","OTHER"};
@@ -228,17 +228,7 @@ internal sealed class MonitorBar : Form
         return groups;
     }
     private void EnsureGroups(){if(layoutGroups.Count==0)layoutGroups=BuildGroups(settings).ToDictionary(g=>g.Key,StringComparer.Ordinal);}
-    private static string GroupTitle(string key)
-    {
-        switch(key){case"CPU":return"CPU";case"GPU":return"GPU";case"MEM":return"内存";case"DISK":return"磁盘";case"NET":return"网络";case"BAT":return"电池";case"SYS":return"系统";default:return"其他";}
-    }
-    private static string GroupPrefix(string key,MetricInfo item)
-    {
-        if(key=="NET")return item.ShortName.Contains("下")||item.Id.EndsWith(".Down",StringComparison.OrdinalIgnoreCase)||item.Id.EndsWith(".download",StringComparison.OrdinalIgnoreCase)?"↓":"↑";
-        if(key=="DISK")return item.ShortName.Contains("写")||item.Id.EndsWith(".Write",StringComparison.OrdinalIgnoreCase)?"写":"读";
-        if(key=="SYS")return item.ShortName;
-        return "";
-    }
+    // 数值按阈值着色：Warning/Critical 只在超限时出现，单位保持弱化色。
     private Color ValueColor(string id,MetricInfo live)
     {
         MetricThreshold threshold;
@@ -254,7 +244,7 @@ internal sealed class MonitorBar : Form
         int width=TextWidth(context,group.Title,titles)+P(12);
         foreach(var item in group.Items)
         {
-            string prefix=GroupPrefix(group.Key,item);
+            string prefix=StripLayout.GroupPrefix(group.Key,item);
             if(prefix.Length!=0)width+=TextWidth(context,prefix,labels)+P(4);
             width+=MeasureGroupValueWidth(context,item,values,options)+P(8);
         }
@@ -628,7 +618,7 @@ internal sealed class MonitorBar : Form
             foreach(var item in group.Items)
             {
                 var style=settings.StyleFor(item.Id);
-                string prefix=GroupPrefix(group.Key,item);
+                string prefix=StripLayout.GroupPrefix(group.Key,item);
                 if(prefix.Length!=0)
                 {
                     int prefixWidth=TextWidth(g,prefix,labelFont);

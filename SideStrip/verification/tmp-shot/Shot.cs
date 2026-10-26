@@ -1,0 +1,38 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+internal static class Shot
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        string output=args[0];
+        Native.SetProcessDpiAwarenessContext(new IntPtr(-4));
+        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        var screen=Screen.AllScreens.FirstOrDefault(s=>!s.Primary)??Screen.PrimaryScreen;
+        foreach(string theme in new[]{"Light","Dark"})
+        {
+            var options=new AppSettings{MonitorId=screen.DeviceName,Theme=theme,Accent="Apple",MetricIds=MetricCatalog.DefaultLiteIds()};
+            options.BarFont="Segoe UI";options.BarFontSize=13.5f;
+            options.Thresholds["CPU.Load"]=new MetricThreshold{Warn=30,Crit=40};
+            options.Thresholds["GPU.Load"]=new MetricThreshold{Warn=50,Crit=90};
+            var metrics=MetricCatalog.LiteItems().Select(m=>{var c=m.Copy();c.Value=m.Id=="CPU.Load"?42:m.Id=="GPU.Load"?61:42;return c;}).ToArray();
+            using(var form=new SettingsForm(screen,options,metrics,"Synthetic",delegate(AppSettings s){},delegate{},new ContextMenuStrip(),s=>"预计 1 行 · 合成预览"))
+            {
+                form.Show();form.UpdatePermission("PawnIO 设备可访问（管理员会话）");Application.DoEvents();
+                var select=typeof(SettingsForm).GetMethod("SelectPage",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                select.Invoke(form,new object[]{1});Application.DoEvents();
+                using(var bmp=new Bitmap(form.Width,form.Height))
+                {
+                    form.DrawToBitmap(bmp,new Rectangle(Point.Empty,form.Size));
+                    bmp.Save(Path.Combine(output,"preview-"+theme.ToLowerInvariant()+".png"),ImageFormat.Png);
+                }
+            }
+        }
+        Console.WriteLine("done");
+    }
+}
