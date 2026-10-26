@@ -9,7 +9,9 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 internal sealed class MetricInfo
@@ -47,6 +49,7 @@ internal static class MetricCatalog
             Make("memory.commit_percent","系统提交使用率","提交率","内存","%"),Make("memory.cache","系统缓存工作集","系统缓存","内存","GiB"),
             Make("memory.kernel_paged","内核分页池","分页池","内存","MiB"),Make("memory.kernel_nonpaged","内核非分页池","非分页池","内存","MiB"),
             Make("network.download","活动 Ethernet/Wi-Fi 下载合计","下载","网络","B/s"),Make("network.upload","活动 Ethernet/Wi-Fi 上传合计","上传","网络","B/s"),
+            Make("traffic.daily_up","今日上传合计","日上传","网络","GiB"),Make("traffic.daily_down","今日下载合计","日下载","网络","GiB"),
             Make("system.uptime","系统运行时间（自启动）","已运行","系统","s"),Make("system.processes","系统进程数","进程","系统",""),
             Make("system.threads","系统线程数","线程","系统",""),Make("system.handles","系统句柄数","句柄","系统",""),
             Make("system.logical_processors","逻辑处理器数量","逻辑核","系统",""),
@@ -97,8 +100,8 @@ internal static class MetricCatalog
             MakeLite("NET.Up","上传","上传","NET","B/s","Windows 网卡字节计数差分 · 活动 Ethernet/Wi-Fi 上传"),
             MakeLite("NET.Down","下载","下载","NET","B/s","Windows 网卡字节计数差分 · 活动 Ethernet/Wi-Fi 下载"),
 
-            MakeLite("DATA.DayUp","今日上传","日上传","DATA","GiB","当前版本未接入（数据统计需持久化）",LiteUnsupported),
-            MakeLite("DATA.DayDown","今日下载","日下载","DATA","GiB","当前版本未接入（数据统计需持久化）",LiteUnsupported)
+            MakeLite("DATA.DayUp","今日上传","日上传","DATA","GiB","活动网卡字节计数按本地日期累计，跨日归零，落盘于 traffic.json"),
+            MakeLite("DATA.DayDown","今日下载","日下载","DATA","GiB","活动网卡字节计数按本地日期累计，跨日归零，落盘于 traffic.json")
         };
     }
     public static MetricInfo[] LiteItems()
@@ -266,8 +269,8 @@ internal static class MetricCatalog
         map["DISK.Write"]=new LiteBinding{LegacyId="pdh:disk:_Total:write",NeedsDisk=true};
         map["NET.Up"]=new LiteBinding{LegacyId="network.upload"};
         map["NET.Down"]=new LiteBinding{LegacyId="network.download"};
-        map["DATA.DayUp"]=new LiteBinding{Special="unsupported"};
-        map["DATA.DayDown"]=new LiteBinding{Special="unsupported"};
+        map["DATA.DayUp"]=new LiteBinding{LegacyId="traffic.daily_up"};
+        map["DATA.DayDown"]=new LiteBinding{LegacyId="traffic.daily_down"};
         return map;
     }
     private static Dictionary<string,string> BuildLiteByLegacy()
@@ -444,6 +447,65 @@ internal static class MetricCatalog
     }
 }
 
+// 每日网络流量累计：按本地日期分桶，跨日自动归零，节流写入磁盘。
+internal sealed class DailyTraffic
+{
+    private static readonly string FilePath=Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SideStrip","traffic.json");
+    private string day;
+    private double up,down;
+    private long lastSave;
+    private bool dirty;
+
+    public DailyTraffic(){Load();}
+
+    private void Load()
+    {
+        day=DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        try
+        {
+            if(!File.Exists(FilePath))return;
+            var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(FilePath,Encoding.UTF8));
+            if(data==null)return;
+            string savedDay=Convert.ToString(data.ContainsKey("date")?data["date"]:null);
+            if(savedDay!=day)return;
+            up=Convert.ToDouble(data.ContainsKey("up")?data["up"]:0);
+            down=Convert.ToDouble(data.ContainsKey("down")?data["down"]:0);
+        }
+        catch(Exception){up=down=0;}
+    }
+
+    public void Add(long sent,long received)
+    {
+        string today=DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        if(today!=day){day=today;up=down=0;dirty=true;Load();}
+        up+=sent;down+=received;dirty=true;
+        long now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds;
+        if(now-lastSave>60000){lastSave=now;Save();}
+    }
+
+    public void Save()
+    {
+        if(!dirty)return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+            var data=new Dictionary<string,object>{
+                {"date",day},
+                {"up",(long)up},
+                {"down",(long)down}
+            };
+            File.WriteAllText(FilePath,new JavaScriptSerializer().Serialize(data),new UTF8Encoding(false));
+            dirty=false;
+        }
+        catch(IOException){}
+        catch(UnauthorizedAccessException){}
+    }
+
+    public double UpGiB{get{return up/1073741824.0;}}
+    public double DownGiB{get{return down/1073741824.0;}}
+}
+
 internal sealed class SystemMetrics : IDisposable
 {
     private ulong idle,kernel,user;
@@ -451,6 +513,7 @@ internal sealed class SystemMetrics : IDisposable
     private double previousProcessCpu;
     private Dictionary<string,long[]> network=new Dictionary<string,long[]>();
     private readonly Process process=Process.GetCurrentProcess();
+    private readonly DailyTraffic traffic=new DailyTraffic();
     public MetricInfo[] Read(string[] selected,bool discover)
     {
         var items=MetricCatalog.Common().ToDictionary(m=>m.Id,StringComparer.Ordinal);
@@ -496,6 +559,11 @@ internal sealed class SystemMetrics : IDisposable
             }
             Set(items,"network.download",seconds==0||readyAdapters==0?(double?)null:received/seconds);
             Set(items,"network.upload",seconds==0||readyAdapters==0?(double?)null:sent/seconds);
+            if(received>0||sent>0)traffic.Add(sent,received);
+            Set(items,"traffic.daily_up",traffic.UpGiB);
+            Set(items,"traffic.daily_down",traffic.DownGiB);
+            items["traffic.daily_up"].Status="自本地零点累计；跨日自动归零（含虚拟网卡重复计数）";
+            items["traffic.daily_down"].Status=items["traffic.daily_up"].Status;
             string status=next.Count==0?"网卡未连接":"活动Ethernet/Wi-Fi合计；虚拟网卡可能重复计数";
             items["network.download"].Status=items["network.upload"].Status=status;network=next;
         }
@@ -518,5 +586,5 @@ internal sealed class SystemMetrics : IDisposable
     }
     private static void Set(Dictionary<string,MetricInfo> items,string id,double? value)
     {items[id].Value=value;items[id].Status=value.HasValue?"可读":"等待采样或当前不可读";}
-    public void Dispose(){process.Dispose();}
+    public void Dispose(){traffic.Save();process.Dispose();}
 }
