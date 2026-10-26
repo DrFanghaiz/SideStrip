@@ -324,7 +324,14 @@ internal sealed class MonitorBar : Form
         if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.Activate();return;}
         var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==settings.MonitorId)??Screen.AllScreens.FirstOrDefault(s=>!s.Primary)??Screen.PrimaryScreen;
         settingsForm=new SettingsForm(screen,settings,CatalogueForSettings(),StatusMessage(),ApplySettings,RequestDiscovery,trayMenu,PreviewLayout);
-        settingsForm.FormClosed+=delegate{settingsForm=null;};settingsForm.Show(this);settingsForm.Activate();UpdateSettings();
+        settingsForm.FormClosed+=delegate{
+            // 窗口位置随关闭写回配置：这是唯一不需要“应用”的持久化项。
+            if(settingsForm!=null&&!settingsForm.IsDisposed)
+            {
+                settings.WindowX=settingsForm.Location.X;settings.WindowY=settingsForm.Location.Y;
+                try{settings.Save();}catch(Exception){}
+            }
+            settingsForm=null;};settingsForm.Show(this);settingsForm.Activate();UpdateSettings();
     }
     private MetricInfo[] CatalogueForSettings()
     {

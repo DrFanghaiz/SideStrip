@@ -13,6 +13,13 @@ internal sealed class MetricStyle
     public MetricStyle Copy() { return (MetricStyle)MemberwiseClone(); }
 }
 
+// 版本号的唯一来源；侧栏、关于页与发布说明都引用这里。
+internal static class AppInfo
+{
+    internal const string Version = "v2.2";
+    internal const string ProductName = "SideStrip";
+}
+
 internal sealed class MetricThreshold
 {
     public double Warn { get; set; }
@@ -32,6 +39,8 @@ internal sealed class AppSettings
     public int TrayDoubleClick { get; set; }
     public bool ClickThrough { get; set; }
     public Dictionary<string,MetricThreshold> Thresholds { get; set; }
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
     public string MonitorId { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }

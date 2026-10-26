@@ -90,6 +90,14 @@ internal sealed class SettingsForm : Form
         if(area.Width<P(760)+P(28)||area.Height<P(580)+P(28))area=screen.Bounds;
         Size=new Size(Math.Min(P(760),area.Width-P(28)),Math.Min(P(580),area.Height-P(28)));
         Location=new Point(area.Right-Width-P(14),area.Top+P(14));
+
+        // 记住上次的窗口位置：只在同屏可见时恢复，避免显示器变化后跑到屏幕外。
+        if(current.WindowX.HasValue&&current.WindowY.HasValue)
+        {
+            var saved=new Rectangle(current.WindowX.Value,current.WindowY.Value,Width,Height);
+            if(Screen.AllScreens.Any(sc=>sc.WorkingArea.IntersectsWith(saved)))
+                Location=new Point(current.WindowX.Value,current.WindowY.Value);
+        }
         bodyFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         smallFont=new Font("Microsoft YaHei UI",11*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         navFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
@@ -115,7 +123,7 @@ internal sealed class SettingsForm : Form
             item.Click+=delegate{SelectPage(pageIndex);};
             sidebar.Controls.Add(item);navItems[i]=item;
         }
-        version=LabelAt(sidebar,"v2.0",24,0,128,16,smallFont);version.Name="sidebarVersion";version.MouseDown+=DragWindow;
+        version=LabelAt(sidebar,AppInfo.Version,24,0,128,16,smallFont);version.Name="sidebarVersion";version.MouseDown+=DragWindow;
         sidebar.MouseDown+=DragWindow;
 
         content.Name="settingsContent";content.TabIndex=1;Controls.Add(content);
@@ -163,7 +171,13 @@ internal sealed class SettingsForm : Form
         if(monitor.SelectedIndex<0&&monitor.Items.Count>0)monitor.SelectedIndex=0;
         fontLabel=CardLabel(styleCard,"数值字体");
         ComboAt(styleCard,barFont,"barFont","横条数值字体",0,0,400);
-        var families=FontFamily.Families.Select(f=>f.Name).Where(n=>!n.StartsWith("@")).Distinct(StringComparer.Ordinal).OrderBy(n=>n,StringComparer.Ordinal).ToList();
+        // 数值字体只列常用/已安装的候选，避免几百项平铺难以检索；
+        // 当前保存值即使不在候选里也会补在首位。
+        string[] preferred={"Segoe UI","Segoe UI Variable Text","Microsoft YaHei UI","Microsoft YaHei","等线","宋体",
+            "Cascadia Mono","Consolas","Tahoma","Verdana","Arial","Calibri","Cambria","Georgia"};
+        var installed=new HashSet<string>(FontFamily.Families.Select(f=>f.Name),StringComparer.OrdinalIgnoreCase);
+        var families=new List<string>();
+        foreach(string name in preferred)if(installed.Contains(name))families.Add(name);
         if(!families.Contains(current.BarFont,StringComparer.Ordinal))families.Insert(0,current.BarFont);
         foreach(var family in families)barFont.Items.Add(new Choice(family,family));
         SelectChoice(barFont,current.BarFont);
@@ -249,7 +263,7 @@ internal sealed class SettingsForm : Form
         pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
         pageDescs[5]=LabelAt(aboutPage,"版本、数据来源与设计参考。",24,56,512,16,smallFont);
         aboutPage.Controls.Add(Card(aboutCard,null));
-        LabelAt(aboutCard,"版本",20,18,128,32,bodyFont);LabelAt(aboutCard,"v2.0",164,18,300,32,aboutValueFont);
+        LabelAt(aboutCard,"版本",20,18,128,32,bodyFont);LabelAt(aboutCard,AppInfo.Version,164,18,300,32,aboutValueFont);
         LabelAt(aboutCard,"运行时",20,50,128,32,bodyFont);LabelAt(aboutCard,".NET Framework 4.x",164,50,340,32,smallFont);
         LabelAt(aboutCard,"数据来源",20,82,128,32,bodyFont);LabelAt(aboutCard,"LibreHardwareMonitor · Windows PDH",164,82,340,32,smallFont);
         LabelAt(aboutCard,"设计参考",20,114,128,32,bodyFont);LabelAt(aboutCard,"Apple HIG · Claude Design System · LiteMonitor",164,114,340,32,smallFont);
