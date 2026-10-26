@@ -760,6 +760,8 @@ internal sealed class StripPreview : Control
     }
 
     public float RenderScale{get{return layout==null||Width<=0?0f:Width/(float)layout.Width;}}
+    // 设置页卡片内的可用高度上限；超出时按上限裁剪，避免预览把卡片撑出页脚。
+    public int MaxHeight;
 
     public void SetData(AppSettings options,Screen target,float targetScale)
     {
@@ -811,6 +813,7 @@ internal sealed class StripPreview : Control
         int next=layout==null?(int)Math.Round(44*ScaleFactor):(int)Math.Round(layout.Height*(Width/(float)layout.Width));
         next=Math.Max(next,(int)Math.Round(32*ScaleFactor));
         next=Math.Min(next,(int)Math.Round(230*ScaleFactor));
+        if(MaxHeight>0)next=Math.Min(next,MaxHeight);
         if(Height==next)return;
         resizing=true;Height=next;resizing=false;
     }

@@ -33,13 +33,14 @@ internal sealed class SettingsForm : Form
     private Palette colors;
     private readonly Panel sidebar=new Panel(),content=new Panel(),actionBar=new Panel(),pageHost=new Panel();
     private readonly Panel mainPage=new Panel(),metricPage=new Panel(),appearancePage=new Panel(),thresholdPage=new Panel(),collectionPage=new Panel(),aboutPage=new Panel();
-    private readonly SettingCard mainCard=new SettingCard(),themeCard=new SettingCard(),fontCard=new SettingCard(),previewCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
+    private readonly SettingCard mainCard=new SettingCard(),styleCard=new SettingCard(),previewCard=new SettingCard(),collectionCard=new SettingCard(),hardwareCard=new SettingCard(),aboutCard=new SettingCard();
     private readonly Panel statusFrame=new Panel();
     private readonly Panel summary=new Panel(),detailPanel=new Panel(),gridHost=new Panel(),legacy=new Panel(),searchFrame=new Panel();
     private readonly Label[] pageTitles=new Label[6],pageDescs=new Label[6];
     private readonly Label layoutPreview=new Label(),resultCount=new Label(),emptyState=new Label(),status=new Label(),discoveryStatus=new Label(),context=new Label();
     private readonly Label themeLabel,accentLabel,monitorLabel;
     private readonly Label mainNote;
+    private readonly Label thresholdHint;
     private readonly Label intervalLabel,gpuLabel,gpuHint,hardwareLabel,permissionHint,collectionNote,detailHint,version;
     private Label previewCaption,searchHint;
     private readonly SegmentedChoice pageChoice=new SegmentedChoice(new[]{"横条指标","外观","采集"});
@@ -81,16 +82,16 @@ internal sealed class SettingsForm : Form
         apply=applySettings;this.requestDiscovery=requestDiscovery;this.monitorMenu=monitorMenu;this.previewLayout=previewLayout;
         Text="SideStrip 设置";AccessibleName="SideStrip 监控设置";FormBorderStyle=FormBorderStyle.None;
         AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.Manual;ShowInTaskbar=true;TopMost=true;DoubleBuffered=true;KeyPreview=true;
-        Bounds=new Rectangle(screen.Bounds.Right-834,screen.Bounds.Top+14,820,680);
+        Bounds=new Rectangle(screen.Bounds.Right-774,screen.Bounds.Top+14,760,580);
         scale=Native.GetDpiForWindow(Handle)/96f;
         var area=screen.WorkingArea;
-        if(area.Width<P(820)+P(28)||area.Height<P(680)+P(28))area=screen.Bounds;
-        Size=new Size(Math.Min(P(820),area.Width-P(28)),Math.Min(P(680),area.Height-P(28)));
+        if(area.Width<P(760)+P(28)||area.Height<P(580)+P(28))area=screen.Bounds;
+        Size=new Size(Math.Min(P(760),area.Width-P(28)),Math.Min(P(580),area.Height-P(28)));
         Location=new Point(area.Right-Width-P(14),area.Top+P(14));
         bodyFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         smallFont=new Font("Microsoft YaHei UI",11*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         navFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Regular,GraphicsUnit.Pixel);
-        titleFont=new Font("Microsoft YaHei UI",22*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        titleFont=new Font("Microsoft YaHei UI",20*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         groupFont=new Font("Microsoft YaHei UI",12*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         cardTitleFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         aboutValueFont=new Font("Microsoft YaHei UI",16*scale,FontStyle.Bold,GraphicsUnit.Pixel);
@@ -147,36 +148,35 @@ internal sealed class SettingsForm : Form
         // 横条页: theme, accent, monitor and the live strip preview.
         pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
         pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体与停靠屏幕，改动即时预览。",24,56,512,16,smallFont);
-        appearancePage.Controls.Add(Card(themeCard,"主题与配色"));
-        themeLabel=CardLabel(themeCard,"主题");
-        SegmentAt(themeCard,themeChoice,"themeChoice","外观主题",0,0,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
-        accentLabel=CardLabel(themeCard,"配色");
-        SegmentAt(themeCard,accentChoice,"accentChoice","配色主题",0,0,400,32);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
-        appearancePage.Controls.Add(Card(fontCard,"停靠与数值字体"));
-        monitorLabel=CardLabel(fontCard,"停靠显示器");
-        ComboAt(fontCard,monitor,"monitor","停靠显示器",0,0,400);
+        appearancePage.Controls.Add(Card(styleCard,"主题、配色与数值字体"));
+        themeLabel=CardLabel(styleCard,"主题");
+        SegmentAt(styleCard,themeChoice,"themeChoice","外观主题",0,0,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
+        accentLabel=CardLabel(styleCard,"配色");
+        SegmentAt(styleCard,accentChoice,"accentChoice","配色主题",0,0,400,32);accentChoice.SelectedIndex=current.Accent=="Claude"?1:0;
+        monitorLabel=CardLabel(styleCard,"停靠显示器");
+        ComboAt(styleCard,monitor,"monitor","停靠显示器",0,0,400);
         foreach(var display in Screen.AllScreens)monitor.Items.Add(new Choice(display.DeviceName,display.DeviceName.Replace(@"\\.\DISPLAY","显示器 ")+(display.Primary?" · 主屏":" · 副屏")));
         SelectChoice(monitor,current.MonitorId);
         if(monitor.SelectedIndex<0)SelectChoice(monitor,screen.DeviceName);
         if(monitor.SelectedIndex<0&&monitor.Items.Count>0)monitor.SelectedIndex=0;
-        fontLabel=CardLabel(fontCard,"数值字体");
-        ComboAt(fontCard,barFont,"barFont","横条数值字体",0,0,400);
+        fontLabel=CardLabel(styleCard,"数值字体");
+        ComboAt(styleCard,barFont,"barFont","横条数值字体",0,0,400);
         var families=FontFamily.Families.Select(f=>f.Name).Where(n=>!n.StartsWith("@")).Distinct(StringComparer.Ordinal).OrderBy(n=>n,StringComparer.Ordinal).ToList();
         if(!families.Contains(current.BarFont,StringComparer.Ordinal))families.Insert(0,current.BarFont);
         foreach(var family in families)barFont.Items.Add(new Choice(family,family));
         SelectChoice(barFont,current.BarFont);
-        sizeLabel=CardLabel(fontCard,"数值字号");
-        SegmentAt(fontCard,barSize,"barSize","横条数值字号",0,0,400,32);
+        sizeLabel=CardLabel(styleCard,"数值字号");
+        SegmentAt(styleCard,barSize,"barSize","横条数值字号",0,0,400,32);
         barSize.SelectedIndex=Math.Max(0,Array.IndexOf(BarSizes,current.BarFontSize));
-        weightLabel=CardLabel(fontCard,"数值粗细");
-        SegmentAt(fontCard,barWeight,"barWeight","横条数值粗细",0,0,400,32);
+        weightLabel=CardLabel(styleCard,"数值粗细");
+        SegmentAt(styleCard,barWeight,"barWeight","横条数值粗细",0,0,400,32);
         barWeight.SelectedIndex=current.BarFontBold?1:0;
         barFont.SelectionChangeCommitted+=delegate{if(initialized)Changed();};
         barSize.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         barWeight.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         appearancePage.Controls.Add(Card(previewCard,"横条预览"));
         preview.Name="stripPreview";preview.AccessibleName="横条外观预览";preview.Lookup=Find;preview.ScaleFactor=scale;preview.Colors=colors;
-        preview.BackColor=colors.Surface;preview.SetBounds(P(24),P(52),P(400),P(44));previewCard.Controls.Add(preview);
+        preview.BackColor=colors.Surface;preview.SetBounds(P(20),P(44),P(400),P(44));previewCard.Controls.Add(preview);
         previewCaption=LabelAt(previewCard,"按实际宽度缩放；显示当前读数。",0,0,280,18,smallFont);
         previewCaption.TextAlign=ContentAlignment.MiddleRight;
         preview.SizeChanged+=delegate{if(initialized)Arrange();};
@@ -228,28 +228,28 @@ internal sealed class SettingsForm : Form
         trayDoubleChoice.SelectedIndexChanged+=delegate{if(initialized)Changed();};
         clickThroughChoice.SelectedIndexChanged+=delegate{if(initialized){if(clickThroughChoice.SelectedIndex==1&&trayIconChoice.SelectedIndex==0)trayIconChoice.SelectedIndex=1;Changed();}};
 
-        pageTitles[3]=LabelAt(thresholdPage,"阈值",24,24,320,32,titleFont);pageTitles[3].Name="thresholdTitle";
-        pageDescs[3]=LabelAt(thresholdPage,"为数值型指标设置警告与严重阈值，超出后横条数值按档位变色。",24,56,512,16,smallFont);
+        pageTitles[3]=LabelAt(thresholdPage,"阈值",24,18,320,30,titleFont);pageTitles[3].Name="thresholdTitle";
+        pageDescs[3]=LabelAt(thresholdPage,"为数值型指标设置警告与严重阈值，超出后横条数值按档位变色。",24,48,512,16,smallFont);
         ConfigureThresholdGrid();
         thresholdGrid.Name="thresholdGrid";thresholdPage.Controls.Add(thresholdGrid);
         thresholdGrid.CellEndEdit+=ThresholdEdited;
-        LabelAt(thresholdPage,"双击单元格填写数字；到达阈值后横条数值变色；严重阈值必须大于警告阈值。",24,568,512,16,smallFont);
+        thresholdHint=LabelAt(thresholdPage,"双击单元格填写数字；到达阈值后横条数值变色；严重阈值必须大于警告阈值。",24,0,560,16,smallFont);
         RefreshThresholds();
 
         pageTitles[5]=LabelAt(aboutPage,"关于",24,24,320,32,titleFont);pageTitles[5].Name="aboutTitle";
         pageDescs[5]=LabelAt(aboutPage,"版本、数据来源与设计参考。",24,56,512,16,smallFont);
         aboutPage.Controls.Add(Card(aboutCard,null));
-        LabelAt(aboutCard,"版本",24,24,144,40,bodyFont);LabelAt(aboutCard,"v2.0",184,24,320,40,aboutValueFont);
-        LabelAt(aboutCard,"运行时",24,64,144,40,bodyFont);LabelAt(aboutCard,".NET Framework 4.x",184,64,360,40,smallFont);
-        LabelAt(aboutCard,"数据来源",24,104,144,40,bodyFont);LabelAt(aboutCard,"LibreHardwareMonitor · Windows PDH",184,104,360,40,smallFont);
-        LabelAt(aboutCard,"设计参考",24,144,144,40,bodyFont);LabelAt(aboutCard,"Apple HIG · Claude Design System · LiteMonitor",184,144,360,40,smallFont);
+        LabelAt(aboutCard,"版本",20,18,128,32,bodyFont);LabelAt(aboutCard,"v2.0",164,18,300,32,aboutValueFont);
+        LabelAt(aboutCard,"运行时",20,50,128,32,bodyFont);LabelAt(aboutCard,".NET Framework 4.x",164,50,340,32,smallFont);
+        LabelAt(aboutCard,"数据来源",20,82,128,32,bodyFont);LabelAt(aboutCard,"LibreHardwareMonitor · Windows PDH",164,82,340,32,smallFont);
+        LabelAt(aboutCard,"设计参考",20,114,128,32,bodyFont);LabelAt(aboutCard,"Apple HIG · Claude Design System · LiteMonitor",164,114,340,32,smallFont);
 
         // Fixed action bar shared by all pages.
-        ButtonAt(actionBar,more,"barMenu","更多",24,16,64);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
+        ButtonAt(actionBar,more,"barMenu","更多",20,12,60);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
         more.Click+=delegate{ShowMoreMenu();};
         // 退出程序：优先转发 monitorMenu 里的退出项（生产环境 = 关闭主程序），
         // 没有菜单时退化为关闭设置窗。
-        ButtonAt(actionBar,quitButton,"quitApp","退出程序",96,16,88);quitButton.Quiet=true;
+        ButtonAt(actionBar,quitButton,"quitApp","退出程序",88,12,84);quitButton.Quiet=true;
         quitButton.AccessibleName="退出 SideStrip 主程序";
         quitButton.Click+=delegate{
             ToolStripItem exitItem=null;
@@ -257,10 +257,10 @@ internal sealed class SettingsForm : Form
                 if(!(entry is ToolStripSeparator)&&entry.Text!=null&&entry.Text.IndexOf("退出",StringComparison.Ordinal)>=0){exitItem=entry;break;}
             if(exitItem!=null)exitItem.PerformClick();else Close();
         };
-        PlaceLabel(actionBar,status,"",104,24,200,16,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
-        ButtonAt(actionBar,cancel,"cancel","取消",0,16,80);cancel.Click+=delegate{Close();};
-        ButtonAt(actionBar,applyButton,"apply","应用",0,16,80);applyButton.Click+=delegate{Save(false);};
-        ButtonAt(actionBar,done,"save","完成",0,16,88);done.Primary=true;done.Click+=delegate{Save(true);};
+        PlaceLabel(actionBar,status,"",88,20,200,16,smallFont);status.Name="draftStatus";status.TextAlign=ContentAlignment.MiddleLeft;
+        ButtonAt(actionBar,cancel,"cancel","取消",0,12,76);cancel.Click+=delegate{Close();};
+        ButtonAt(actionBar,applyButton,"apply","应用",0,12,76);applyButton.Click+=delegate{Save(false);};
+        ButtonAt(actionBar,done,"save","完成",0,12,84);done.Primary=true;done.Click+=delegate{Save(true);};
         more.Enabled=monitorMenu!=null&&monitorMenu.Items.Count>0;
         tips.SetToolTip(more,"隐藏、恢复或退出 SideStrip");
         CancelButton=cancel;
@@ -341,11 +341,11 @@ internal sealed class SettingsForm : Form
     private void SegmentAt(Control parent,SegmentedChoice choice,string name,string accessible,int x,int y,int width,int height)
     {choice.Name=name;choice.AccessibleName=accessible;choice.Font=bodyFont;choice.ScaleFactor=scale;choice.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(choice);}
     private void ReadOnlyAt(Control parent,TextBox box,string name,string accessible,int x,int y,int width,int height)
-    {box.Name=name;box.AccessibleName=accessible;box.Font=smallFont;box.Multiline=true;box.ReadOnly=true;box.BorderStyle=BorderStyle.None;box.ScrollBars=ScrollBars.Vertical;box.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(box);}
+    {box.Name=name;box.AccessibleName=accessible;box.Font=smallFont;box.Multiline=true;box.ReadOnly=true;box.BorderStyle=BorderStyle.None;box.ScrollBars=ScrollBars.None;box.SetBounds(P(x),P(y),P(width),P(height));parent.Controls.Add(box);}
     private SettingCard Card(SettingCard card,string title)
     {card.CardTitle=title;card.Colors=colors;card.ScaleFactor=scale;card.TitleFont=cardTitleFont;return card;}
     private Label CardLabel(SettingCard card,string text)
-    {var label=new Label();label.Text=text;label.Font=bodyFont;label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.SetBounds(P(24),P(88),P(144),P(40));card.Controls.Add(label);return label;}
+    {var label=new Label();label.Text=text;label.Font=bodyFont;label.AutoEllipsis=true;label.TextAlign=ContentAlignment.MiddleLeft;label.SetBounds(P(20),P(74),P(132),P(36));card.Controls.Add(label);return label;}
 
     private void BuildGroupRows()
     {
@@ -503,7 +503,7 @@ internal sealed class SettingsForm : Form
     {
         if(!initialized)return;
         int clientW=ClientSize.Width,clientH=ClientSize.Height;
-        int sideW=P(176),actionH=P(64);
+        int sideW=P(160),actionH=P(56);
         int contentW=Math.Max(P(320),clientW-sideW);
         int pageW=contentW,pageH=Math.Max(P(200),clientH-actionH);
         sidebar.SetBounds(0,0,sideW,clientH);
@@ -511,45 +511,48 @@ internal sealed class SettingsForm : Form
         actionBar.SetBounds(0,clientH-actionH,contentW,actionH);
         pageHost.SetBounds(0,0,contentW,clientH-actionH);
         foreach(var page in new[]{mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage})page.SetBounds(0,0,pageW,pageH);
-        int m=P(24),inner=Math.Max(P(120),pageW-P(48));
-        for(int i=0;i<navItems.Length;i++)navItems[i].SetBounds(P(8),P(112)+i*P(48),P(160),P(40));
-        version.SetBounds(P(24),clientH-P(24)-P(16),P(128),P(16));
+        int m=P(20),inner=Math.Max(P(120),pageW-P(40));
+        for(int i=0;i<navItems.Length;i++)navItems[i].SetBounds(P(8),P(96)+i*P(44),P(144),P(36));
+        version.SetBounds(P(20),clientH-P(20)-P(16),P(120),P(16));
 
-        more.SetBounds(m,P(16),P(64),P(32));
-        quitButton.SetBounds(more.Right+P(8),P(16),P(88),P(32));
-        done.SetBounds(pageW-m-P(88),P(16),P(88),P(32));
-        applyButton.SetBounds(done.Left-P(8)-P(80),P(16),P(80),P(32));
-        cancel.SetBounds(applyButton.Left-P(8)-P(80),P(16),P(80),P(32));
-        int statusLeft=quitButton.Right+P(16);
-        status.SetBounds(statusLeft,P(24),Math.Max(P(64),cancel.Left-statusLeft-P(16)),P(16));
+        more.SetBounds(m,P(12),P(60),P(30));
+        quitButton.SetBounds(more.Right+P(8),P(12),P(84),P(30));
+        done.SetBounds(pageW-m-P(84),P(12),P(84),P(30));
+        applyButton.SetBounds(done.Left-P(8)-P(76),P(12),P(76),P(30));
+        cancel.SetBounds(applyButton.Left-P(8)-P(76),P(12),P(76),P(30));
+        int statusLeft=quitButton.Right+P(12);
+        status.SetBounds(statusLeft,P(20),Math.Max(P(64),cancel.Left-statusLeft-P(12)),P(16));
 
-        int titleWidth=Math.Max(P(128),pageW-P(208));
+        int titleWidth=Math.Max(P(128),pageW-P(200));
         for(int i=0;i<pageTitles.Length;i++)
         {
-            pageTitles[i].SetBounds(m,P(24),titleWidth,P(32));
-            pageDescs[i].SetBounds(m,P(56),inner,P(16));
+            pageTitles[i].SetBounds(m,P(18),titleWidth,P(30));
+            pageDescs[i].SetBounds(m,P(48),inner,P(16));
         }
-        dismiss.SetBounds(ClientSize.Width-P(48),P(16),P(24),P(24));dismiss.BringToFront();
+        dismiss.SetBounds(ClientSize.Width-P(40),P(14),P(22),P(22));dismiss.BringToFront();
 
-        int summaryH=P(56),detailH=P(128);
+        int summaryH=P(44),detailH=P(112);
         int summaryTop=pageH-summaryH;
+        // 摘要区贴底并置于最上层；表格高度显式到摘要上方 8 DIP，避免行被裁。
+        summary.BackColor=colors==null?Color.White:colors.Background;
         summary.SetBounds(m,summaryTop,inner,summaryH);
-        int gridTop=P(88);
-        int gridBottom=detailPanel.Visible?summaryTop-detailH:summaryTop;
+        summary.BringToFront();
+        int gridTop=P(76);
+        int gridBottom=(detailPanel.Visible?summaryTop-detailH:summaryTop)-P(24);
         detailPanel.SetBounds(m,summaryTop-detailH,inner,detailH);
         gridHost.SetBounds(m,gridTop,inner,Math.Max(P(120),gridBottom-gridTop));
-        int summaryText=Math.Max(P(64),inner-P(128)-P(16));
-        layoutPreview.SetBounds(0,P(8),summaryText,P(24));
-        resultCount.SetBounds(0,P(32),summaryText,P(16));
-        detailToggle.SetBounds(inner-P(128),P(16),P(128),P(32));
-        details.SetBounds(P(8),P(8),inner-P(16),P(80));
-        resetStyle.SetBounds(P(8),P(88),P(160),P(32));
-        detailHint.SetBounds(P(176),P(96),Math.Max(P(64),inner-P(176)-P(8)),P(16));
+        int summaryText=Math.Max(P(64),inner-P(112)-P(16));
+        layoutPreview.SetBounds(0,P(6),summaryText,P(20));
+        resultCount.SetBounds(0,P(26),summaryText,P(16));
+        detailToggle.SetBounds(inner-P(112),P(8),P(112),P(28));
+        details.SetBounds(P(8),P(8),inner-P(16),P(64));
+        resetStyle.SetBounds(P(8),P(74),P(152),P(30));
+        detailHint.SetBounds(P(168),P(82),Math.Max(P(64),inner-P(168)-P(8)),P(16));
 
-        int pad=P(24),rowH=P(40),ctrlH=P(32),cardGap=P(16),contentTop=P(80);
-        int labelW=P(144),fieldOff=P(160),noteGap=P(4);
+        int pad=P(20),rowH=P(36),ctrlH=P(30),cardGap=P(12),contentTop=P(68);
+        int labelW=P(132),fieldOff=P(148),noteGap=P(2);
         int fieldW=Math.Max(P(160),inner-pad-fieldOff-pad);
-        int toggleW=P(120),rowMid=(rowH-ctrlH)/2;
+        int toggleW=P(112),rowMid=(rowH-ctrlH)/2;
 
         // 主界面：一张常规卡。
         mainCard.SetBounds(m,contentTop,inner,0);
@@ -567,16 +570,12 @@ internal sealed class SettingsForm : Form
 
         // 横条：主题与配色、停靠与数值字体、横条预览三张卡。
         int ay=contentTop;
-        themeCard.SetBounds(m,ay,inner,0);
-        cy=themeCard.HeaderHeight();
+        styleCard.SetBounds(m,ay,inner,0);
+        cy=styleCard.HeaderHeight();
         themeLabel.SetBounds(pad,cy,labelW,rowH);
         themeChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
         accentLabel.SetBounds(pad,cy,labelW,rowH);
         accentChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
-        themeCard.SetBounds(m,ay,inner,cy+pad);
-        ay+=themeCard.Height+cardGap;
-        fontCard.SetBounds(m,ay,inner,0);
-        cy=fontCard.HeaderHeight();
         monitorLabel.SetBounds(pad,cy,labelW,rowH);
         monitor.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
         fontLabel.SetBounds(pad,cy,labelW,rowH);
@@ -585,15 +584,21 @@ internal sealed class SettingsForm : Form
         barSize.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
         weightLabel.SetBounds(pad,cy,labelW,rowH);
         barWeight.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
-        fontCard.SetBounds(m,ay,inner,cy+pad);
-        ay+=fontCard.Height+cardGap;
+        styleCard.SetBounds(m,ay,inner,cy+pad);
+        ay+=styleCard.Height+cardGap;
         previewCard.SetBounds(m,ay,inner,0);
         cy=previewCard.HeaderHeight();
+        int previewMax=Math.Max(P(80),pageH-ay-P(6));
+        preview.MaxHeight=Math.Max(P(32),previewMax-cy-pad);
         preview.SetBounds(pad,cy,inner-2*pad,preview.Height);
-        previewCaption.SetBounds(inner-pad-P(280),pad,P(280),P(18));
-        previewCard.SetBounds(m,ay,inner,Math.Min(cy+preview.Height+pad,pageH-ay));
+        previewCaption.SetBounds(inner-pad-P(260),pad-2,P(260),P(16));
+        previewCard.SetBounds(m,ay,inner,Math.Min(cy+preview.Height+pad,previewMax));
 
-        thresholdGrid.SetBounds(m,P(88),inner,P(464));
+        int thTop=P(76),thHintH=P(20);
+        // 表格底部留一整行高度，避免最后一行被提示文字压住。
+        int thH=Math.Max(P(160),pageH-thTop-thHintH-P(24));
+        thresholdGrid.SetBounds(m,thTop,inner,thH);
+        thresholdHint.SetBounds(m,thTop+thH+P(8),inner,thHintH);
 
         // 硬件：采集与硬件状态两张卡。
         int hy=contentTop;
@@ -609,17 +614,17 @@ internal sealed class SettingsForm : Form
         hardwareCard.SetBounds(m,hy,inner,0);
         cy=hardwareCard.HeaderHeight();
         hardwareLabel.SetBounds(pad,cy,labelW,rowH);
-        statusFrame.SetBounds(pad+fieldOff,cy+rowMid,inner-pad-(pad+fieldOff),P(40));
-        permission.SetBounds(P(12),P(8),Math.Max(P(40),statusFrame.Width-P(24)),P(24));
+        statusFrame.SetBounds(pad+fieldOff,cy+rowMid,inner-pad-(pad+fieldOff),ctrlH);
+        permission.SetBounds(P(10),P(4),Math.Max(P(40),statusFrame.Width-P(20)),ctrlH-P(8));
         cy+=rowH;
         permissionHint.SetBounds(pad,cy+noteGap,inner-2*pad,P(16));cy+=noteGap+P(16)+noteGap;
-        discover.SetBounds(inner-pad-P(176),cy,P(176),ctrlH);
-        discoveryStatus.SetBounds(pad,cy,Math.Max(P(64),inner-2*pad-P(176)-P(16)),ctrlH);
+        discover.SetBounds(inner-pad-P(160),cy,P(160),ctrlH);
+        discoveryStatus.SetBounds(pad,cy,Math.Max(P(64),inner-2*pad-P(160)-P(12)),ctrlH);
         cy+=ctrlH+noteGap;
         collectionNote.SetBounds(pad,cy,inner-2*pad,P(16));cy+=P(16);
         hardwareCard.SetBounds(m,hy,inner,cy+pad);
 
-        aboutCard.SetBounds(m,contentTop,inner,P(208));
+        aboutCard.SetBounds(m,contentTop,inner,P(176));
         UpdateGridColumnWidth();
         ThemeGridScrollbars();
     }
@@ -1120,7 +1125,7 @@ internal sealed class SettingsForm : Form
         foreach(var item in catalogue.Values.Where(m=>m.Group=="GPU"&&m.Id.StartsWith("lhm:",StringComparison.Ordinal)).GroupBy(m=>m.DeviceId))gpu.Items.Add(new Choice(item.Key,item.First().Device));
         SelectChoice(gpu,gpuId);if(gpu.SelectedIndex<0){gpu.Items.Add(new Choice(gpuId,"已保存显卡 · 暂不可用"));gpu.SelectedIndex=gpu.Items.Count-1;}
     }
-    public void UpdatePermission(string message){permission.Text=message;permission.AccessibleDescription=message;ScrollToFit(permission);}
+    public void UpdatePermission(string message){permission.Text=message;permission.AccessibleDescription=message;permission.ScrollBars=ScrollBars.None;Native.SetWindowTheme(permission.Handle,colors!=null&&colors.Dark?"DarkMode_Explorer":null,null);}
     private AppSettings CurrentDraft()
     {
         var next=draft.Copy();next.MetricIds=selectedIds.ToArray();next.Theme=ThemeChoice;next.Accent=AccentChoice;next.IntervalMs=Intervals[intervalChoice.SelectedIndex];
@@ -1304,7 +1309,7 @@ internal sealed class SettingsForm : Form
         thresholdGrid.EnableHeadersVisualStyles=false;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
         emptyState.BackColor=colors.Surface;emptyState.ForeColor=colors.Muted;
         details.BackColor=colors.Background;details.ForeColor=colors.Ink;
-        foreach(var card in new[]{mainCard,themeCard,fontCard,previewCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
+        foreach(var card in new[]{mainCard,styleCard,previewCard,collectionCard,hardwareCard,aboutCard})CardColors(card);
         hoverRow=-1;
         foreach(DataGridViewRow row in grid.Rows)
         {
@@ -1426,12 +1431,12 @@ internal sealed class SettingCard : Control
         SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
         TabStop=false;
     }
-    private int Pad{get{return (int)Math.Round(24*ScaleFactor);}}
+    private int Pad{get{return (int)Math.Round(20*ScaleFactor);}}
     // 卡头总高度：上内边距 + 标题行 + 标题到内容的间距；无标题时为 0。
     public int HeaderHeight()
     {
         if(string.IsNullOrEmpty(CardTitle))return 0;
-        return Pad+(int)Math.Round(18*ScaleFactor)+(int)Math.Round(10*ScaleFactor);
+        return Pad+(int)Math.Round(16*ScaleFactor)+(int)Math.Round(8*ScaleFactor);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -1440,7 +1445,7 @@ internal sealed class SettingCard : Control
         var bounds=new RectangleF(0,0,Width-1,Height-1);
         Ui.Fill(g,Colors.Surface,bounds,10*ScaleFactor);
         using(var path=Ui.Round(bounds,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
-        int pad=Pad,titleH=(int)Math.Round(18*ScaleFactor);
+        int pad=Pad,titleH=(int)Math.Round(16*ScaleFactor);
         if(!string.IsNullOrEmpty(CardTitle))
             TextRenderer.DrawText(g,CardTitle,TitleFont??Font,new Rectangle(pad,pad,Width-2*pad,titleH),Colors.Ink,
                 TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis);
