@@ -11,6 +11,8 @@ using Microsoft.Win32;
 internal sealed class Palette
 {
     public Color Background, Surface, Bar, Ink, Muted, Line, Accent, Action, Hover, Selected, SwitchOff, Warning, Warn, Critical;
+    // Material 3 roles that have no Apple/Claude counterpart.
+    public Color AppBar, AppBarInk, CardBorder, Track;
     public bool Dark;
     public static Palette For(string theme,string accent)
     {
@@ -18,32 +20,24 @@ internal sealed class Palette
         if (theme == "System")
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
-        if (accent == "Claude")
-            return dark ? new Palette {
-                Dark = true, Background = Color.FromArgb(21,21,21), Surface = Color.FromArgb(26,26,25), Bar = Color.FromArgb(11,11,11),
-                Ink = Color.FromArgb(245,245,245), Muted = Color.FromArgb(163,163,163), Line = Color.FromArgb(42,42,42),
-                Accent = Color.FromArgb(217,119,87), Action = Color.FromArgb(198,97,63), Hover = Color.FromArgb(35,35,34),
-                Selected = Color.FromArgb(44,44,42), SwitchOff = Color.FromArgb(95,94,90), Warning = Color.FromArgb(248,113,113),
-                Warn = Color.FromArgb(255,196,107), Critical = Color.FromArgb(255,105,97)
-            } : new Palette {
-                Background = Color.FromArgb(249,249,247), Surface = Color.White, Bar = Color.FromArgb(252,252,251),
-                Ink = Color.FromArgb(21,21,21), Muted = Color.FromArgb(109,107,103), Line = Color.FromArgb(231,230,225),
-                Accent = Color.FromArgb(217,119,87), Action = Color.FromArgb(198,97,63), Hover = Color.FromArgb(240,239,236),
-                Selected = Color.White, SwitchOff = Color.FromArgb(195,194,183), Warning = Color.FromArgb(180,35,24),
-                Warn = Color.FromArgb(181,117,0), Critical = Color.FromArgb(180,35,24)
-            };
+        // Single Material palette: the legacy accent argument is accepted for settings
+        // compatibility but no longer changes any colour.
         return dark ? new Palette {
-            Dark = true, Background = Color.FromArgb(28,28,30), Surface = Color.FromArgb(44,44,46), Bar = Color.Black,
-            Ink = Color.FromArgb(245,245,247), Muted = Color.FromArgb(152,152,157), Line = Color.FromArgb(56,56,58),
-            Accent = Color.FromArgb(10,132,255), Action = Color.FromArgb(10,132,255), Hover = Color.FromArgb(58,58,60),
-            Selected = Color.FromArgb(72,72,74), SwitchOff = Color.FromArgb(90,90,94), Warning = Color.FromArgb(255,69,58),
-            Warn = Color.FromArgb(255,179,64), Critical = Color.FromArgb(255,105,97)
+            Dark = true, Background = Color.FromArgb(18,18,18), Surface = Color.FromArgb(30,30,30), Bar = Color.FromArgb(30,30,30),
+            Ink = Color.FromArgb(230,224,233), Muted = Color.FromArgb(160,160,160), Line = Color.FromArgb(44,44,44),
+            Accent = Color.FromArgb(144,202,249), Action = Color.FromArgb(144,202,249), Hover = Color.FromArgb(32,40,48),
+            Selected = Color.FromArgb(30,58,95), SwitchOff = Color.FromArgb(74,74,74), Warning = Color.FromArgb(255,183,77),
+            Warn = Color.FromArgb(255,183,77), Critical = Color.FromArgb(239,83,80),
+            AppBar = Color.FromArgb(30,30,30), AppBarInk = Color.FromArgb(230,224,233),
+            CardBorder = Color.FromArgb(31,255,255,255), Track = Color.FromArgb(58,58,58)
         } : new Palette {
-            Background = Color.FromArgb(245,245,247), Surface = Color.White, Bar = Color.FromArgb(251,251,253),
-            Ink = Color.FromArgb(29,29,31), Muted = Color.FromArgb(110,110,115), Line = Color.FromArgb(210,210,215),
-            Accent = Color.FromArgb(0,122,255), Action = Color.FromArgb(0,113,227), Hover = Color.FromArgb(236,236,240),
-            Selected = Color.White, SwitchOff = Color.FromArgb(199,199,204), Warning = Color.FromArgb(215,0,21),
-            Warn = Color.FromArgb(181,117,0), Critical = Color.FromArgb(192,48,48)
+            Background = Color.FromArgb(245,245,245), Surface = Color.White, Bar = Color.White,
+            Ink = Color.FromArgb(33,33,33), Muted = Color.FromArgb(102,102,102), Line = Color.FromArgb(224,224,224),
+            Accent = Color.FromArgb(25,118,210), Action = Color.FromArgb(21,101,192), Hover = Color.FromArgb(237,244,252),
+            Selected = Color.FromArgb(227,242,253), SwitchOff = Color.FromArgb(189,189,189), Warning = Color.FromArgb(237,108,2),
+            Warn = Color.FromArgb(237,108,2), Critical = Color.FromArgb(211,47,47),
+            AppBar = Color.FromArgb(25,118,210), AppBarInk = Color.White,
+            CardBorder = Color.Transparent, Track = Color.FromArgb(224,224,224)
         };
     }
 }
@@ -152,7 +146,9 @@ internal static class Ui
         if(on)
         {
             Fill(g,action,target,radius);
-            using(var pen=new Pen(Color.White,1.35f*scale))
+            // Material check mark: dark tick on a light (dark-theme) primary, white otherwise.
+            Color mark=(action.R*0.299f+action.G*0.587f+action.B*0.114f)>150f?Color.FromArgb(30,30,30):Color.White;
+            using(var pen=new Pen(mark,1.35f*scale))
             {
                 pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
                 float x=target.X,y=target.Y,s=target.Width/14f;
@@ -288,12 +284,14 @@ internal sealed class GlyphButton : ActionButton
 {
     public bool SettingsGlyph;
     public string Glyph;
+    // Optional explicit tint for glyphs that sit on a coloured surface (the app bar).
+    public Color? Tint;
     public GlyphButton() {Quiet=true;}
     protected override Color Face {get{return BackColor;}}
     protected override void DrawContent(Graphics g,Color color)
     {
         float s=Width/32f;
-        Ui.Icon(g,Glyph??(SettingsGlyph?"settings":"close"),Colors.Muted,(Width-18*s)/2,(Height-18*s)/2,18*s);
+        Ui.Icon(g,Glyph??(SettingsGlyph?"settings":"close"),Tint??Colors.Muted,(Width-18*s)/2,(Height-18*s)/2,18*s);
     }
 }
 
@@ -342,11 +340,14 @@ internal sealed class SegmentedChoice : Control
     {
         if(Colors==null)return;g.SmoothingMode=SmoothingMode.AntiAlias;
         using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
-        Ui.Fill(g,Colors.Hover,new RectangleF(0,0,Width-1,Height-1),8*ScaleFactor);
-        float inset=3*ScaleFactor,width=(Width-2*inset)/options.Length;
+        // Material 3 segmented button: outlined track, filled primary segment, 4 DIP radius.
+        float radius=4*ScaleFactor;
+        var track=new RectangleF(0.5f,0.5f,Width-1,Height-1);
+        Ui.Fill(g,Colors.Surface,track,radius);
+        using(var path=Ui.Round(track,radius))using(var pen=new Pen(Ui.Blend(Colors.Line,Colors.Muted,0.3f),1f))g.DrawPath(pen,path);
+        float inset=2*ScaleFactor,width=(Width-2*inset)/options.Length;
         var thumb=new RectangleF(inset+indicator.Value*width,inset,width,Height-2*inset);
-        Ui.Lift(g,thumb,6*ScaleFactor,14);
-        Ui.Fill(g,Colors.Selected,thumb,6*ScaleFactor);
+        Ui.Fill(g,Colors.Accent,thumb,radius);
     }
     protected override void OnPaint(PaintEventArgs e){DrawTrack(e.Graphics);}
     protected override void OnInvalidated(InvalidateEventArgs e){base.OnInvalidated(e);if(options!=null)foreach(var option in options)option.Invalidate();}
@@ -379,7 +380,9 @@ internal sealed class SegmentedChoice : Control
         {
             if(group.Colors==null)return;
             var state=e.Graphics.Save();e.Graphics.TranslateTransform(-Left,-Top);group.DrawTrack(e.Graphics);e.Graphics.Restore(state);
-            TextRenderer.DrawText(e.Graphics,Text,group.Font,ClientRectangle,Checked?group.Colors.Ink:group.Colors.Muted,
+            var textColor=group.Colors.Ink;
+            if(Checked){var accent=group.Colors.Accent;textColor=(accent.R*0.299f+accent.G*0.587f+accent.B*0.114f)>150f?Color.FromArgb(30,30,30):Color.White;}
+            TextRenderer.DrawText(e.Graphics,Text,group.Font,ClientRectangle,textColor,
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             if(Focused&&ShowFocusCues)Ui.Focus(e.Graphics,ClientRectangle,group.Colors.Accent,group.ScaleFactor);
         }

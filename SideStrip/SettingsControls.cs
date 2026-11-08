@@ -51,11 +51,11 @@ internal sealed class NavItem : Control
         if(Colors==null)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(BackColor);
         var bounds=new RectangleF(0,0,Width,Height);
-        if(selected)Ui.Fill(g,Colors.Hover,bounds,8*ScaleFactor);
-        else if(hover.Value>0)Ui.Fill(g,Ui.Blend(BackColor,Colors.Hover,hover.Value*0.6f),bounds,8*ScaleFactor);
+        if(selected)Ui.Fill(g,Colors.Hover,bounds,4*ScaleFactor);
+        else if(hover.Value>0)Ui.Fill(g,Ui.Blend(BackColor,Colors.Hover,hover.Value*0.6f),bounds,4*ScaleFactor);
         Ui.Icon(g,Glyph??"chart",selected?Colors.Accent:Colors.Muted,16*ScaleFactor,(Height-18*ScaleFactor)/2f,18*ScaleFactor);
         var textRect=new Rectangle((int)Math.Round(48*ScaleFactor),0,Width-(int)Math.Round(56*ScaleFactor),Height);
-        TextRenderer.DrawText(g,Text,Font,textRect,selected?Colors.Ink:Colors.Muted,
+        TextRenderer.DrawText(g,Text,Font,textRect,selected?Colors.Accent:Colors.Ink,
             TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
         if(Focused&&ShowFocusCues)Ui.Focus(g,ClientRectangle,Colors.Accent,ScaleFactor);
     }
@@ -78,7 +78,7 @@ internal sealed class SettingCard : Control
     private float opacity=1f;
     public void SetCardOpacity(float value){opacity=Math.Max(0f,Math.Min(1f,value));}
     public float CardOpacity{get{return opacity;}}
-    private int Pad{get{return (int)Math.Round(20*ScaleFactor);}}
+    private int Pad{get{return (int)Math.Round(16*ScaleFactor);}}
     // 卡头总高度：上内边距 + 标题行 + 标题到内容的间距；无标题时为 0。
     public int HeaderHeight()
     {
@@ -89,9 +89,11 @@ internal sealed class SettingCard : Control
     {
         if(Colors==null){base.OnPaint(e);return;}
         var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
-        var bounds=new RectangleF(0,0,Width-1,Height-1);
-        Ui.Fill(g,Colors.Surface,bounds,10*ScaleFactor);
-        using(var path=Ui.Round(bounds,10*ScaleFactor))using(var pen=new Pen(Colors.Line,1f))g.DrawPath(pen,path);
+        // Material 3 elevated surface: 4 DIP radius, soft shadow in light, hairline in dark.
+        var bounds=new RectangleF(0,1,Width-1,Height-2);
+        if(!Colors.Dark)Ui.Lift(g,bounds,4*ScaleFactor,26);
+        Ui.Fill(g,Colors.Surface,bounds,4*ScaleFactor);
+        if(Colors.CardBorder.A>0)using(var path=Ui.Round(bounds,4*ScaleFactor))using(var pen=new Pen(Colors.CardBorder,1f))g.DrawPath(pen,path);
         int pad=Pad,titleH=(int)Math.Round(16*ScaleFactor);
         if(!string.IsNullOrEmpty(CardTitle))
             TextRenderer.DrawText(g,CardTitle,TitleFont??Font,new Rectangle(pad,pad,Width-2*pad,titleH),Colors.Ink,

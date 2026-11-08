@@ -73,6 +73,9 @@ internal sealed class SettingsForm : Form
     private readonly ActionButton detailToggle=new ActionButton(),resetStyle=new ActionButton(),discover=new ActionButton();
     private readonly ActionButton more=new ActionButton(),quitButton=new ActionButton(),cancel=new ActionButton(),applyButton=new ActionButton(),done=new ActionButton();
     private readonly GlyphButton dismiss=new GlyphButton();
+    private readonly Panel appBar=new Panel();
+    private readonly Label appBarTitle=new Label();
+    private Font appBarFont;
     private readonly NavItem[] navItems;
     private readonly ToolTip tips=new ToolTip{AutoPopDelay=20000};
     private readonly StripPreview preview=new StripPreview();
@@ -111,9 +114,16 @@ internal sealed class SettingsForm : Form
         groupFont=new Font("Microsoft YaHei UI",12*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         cardTitleFont=new Font("Microsoft YaHei UI",13*scale,FontStyle.Bold,GraphicsUnit.Pixel);
         aboutValueFont=new Font("Microsoft YaHei UI",16*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        appBarFont=new Font("Microsoft YaHei UI",18*scale,FontStyle.Regular,GraphicsUnit.Pixel);
         Font=bodyFont;colors=Palette.For(current.Theme,current.Accent);
         int round=2;Native.DwmSetWindowAttribute(Handle,33,ref round,sizeof(int));
 
+        // Material top app bar: title on the left, close affordance on the right.
+        appBar.Name="settingsAppBar";appBar.TabIndex=0;appBar.BackColor=colors.AppBar;Controls.Add(appBar);
+        appBar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Color.FromArgb(colors.Dark?64:26,0,0,0),1f))e.Graphics.DrawLine(pen,0,appBar.Height-1,appBar.Width,appBar.Height-1);};
+        appBarTitle.Name="appBarTitle";appBarTitle.Text="设置";appBarTitle.AutoSize=false;appBarTitle.Font=appBarFont;
+        appBarTitle.ForeColor=colors.AppBarInk;appBarTitle.BackColor=colors.AppBar;
+        appBarTitle.TextAlign=ContentAlignment.MiddleLeft;appBarTitle.MouseDown+=DragWindow;appBar.Controls.Add(appBarTitle);
         // Left navigation rail: title, three keyboard-operable pages and a quiet version stamp.
         sidebar.Name="settingsSidebar";sidebar.TabIndex=0;sidebar.BackColor=colors.Background;Controls.Add(sidebar);
         sidebar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.55f),1f))e.Graphics.DrawLine(pen,sidebar.Width-1,0,sidebar.Width-1,sidebar.Height);};
@@ -134,7 +144,7 @@ internal sealed class SettingsForm : Form
 
         content.Name="settingsContent";content.TabIndex=1;Controls.Add(content);
         dismiss.Name="dismiss";dismiss.Glyph="close";dismiss.AccessibleName="关闭设置，丢弃未应用的更改";dismiss.ScaleFactor=scale;
-        dismiss.Click+=delegate{Close();};Controls.Add(dismiss);
+        dismiss.Click+=delegate{Close();};dismiss.Tint=colors.AppBarInk;appBar.Controls.Add(dismiss);
         pageHost.Name="settingsPages";pageHost.TabIndex=0;content.Controls.Add(pageHost);
         actionBar.Name="settingsActions";actionBar.TabIndex=1;content.Controls.Add(actionBar);
         actionBar.Paint+=delegate(object sender,PaintEventArgs e){if(colors==null)return;using(var pen=new Pen(Ui.Blend(colors.Line,colors.Background,0.35f),1f))e.Graphics.DrawLine(pen,0,0,actionBar.Width,0);};
@@ -164,7 +174,7 @@ internal sealed class SettingsForm : Form
         // 横条页: theme, accent, monitor and the live strip preview.
         pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
         pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体与停靠屏幕，改动即时预览。",24,56,512,16,smallFont);
-        appearancePage.Controls.Add(Card(styleCard,"主题、配色与数值字体"));
+        appearancePage.Controls.Add(Card(styleCard,"主题与数值字体"));
         themeLabel=CardLabel(styleCard,"主题");
         SegmentAt(styleCard,themeChoice,"themeChoice","外观主题",0,0,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
         accentLabel=CardLabel(styleCard,"配色");
@@ -281,7 +291,7 @@ internal sealed class SettingsForm : Form
         LabelAt(aboutCard,"版本",20,18,128,32,bodyFont);LabelAt(aboutCard,AppInfo.Version,164,18,300,32,aboutValueFont);
         LabelAt(aboutCard,"运行时",20,50,128,32,bodyFont);LabelAt(aboutCard,".NET Framework 4.x",164,50,340,32,smallFont);
         LabelAt(aboutCard,"数据来源",20,82,128,32,bodyFont);LabelAt(aboutCard,"LibreHardwareMonitor · Windows PDH",164,82,340,32,smallFont);
-        LabelAt(aboutCard,"设计参考",20,114,128,32,bodyFont);LabelAt(aboutCard,"Apple HIG · Claude Design System · LiteMonitor",164,114,340,32,smallFont);
+        LabelAt(aboutCard,"设计参考",20,114,128,32,bodyFont);LabelAt(aboutCard,"Material Design 3 · LiteMonitor 信息架构",164,114,340,32,smallFont);
 
         // Fixed action bar shared by all pages.
         ButtonAt(actionBar,more,"barMenu","更多",20,12,60);more.Quiet=true;more.AccessibleName="SideStrip 菜单：隐藏或退出";
@@ -542,17 +552,19 @@ internal sealed class SettingsForm : Form
     {
         if(!initialized)return;
         int clientW=ClientSize.Width,clientH=ClientSize.Height;
-        int sideW=P(160),actionH=P(56);
+        int sideW=P(160),actionH=P(56),appH=P(48);
         int contentW=Math.Max(P(320),clientW-sideW);
-        int pageW=contentW,pageH=Math.Max(P(200),clientH-actionH);
-        sidebar.SetBounds(0,0,sideW,clientH);
-        content.SetBounds(sideW,0,contentW,clientH);
+        int pageW=contentW,pageH=Math.Max(P(200),clientH-appH-actionH);
+        appBar.SetBounds(0,0,clientW,appH);
+        appBarTitle.SetBounds(P(20),0,Math.Max(P(120),clientW-P(120)),appH);
+        sidebar.SetBounds(0,appH,sideW,clientH-appH);
+        content.SetBounds(sideW,appH,contentW,clientH-appH);
         actionBar.SetBounds(0,clientH-actionH,contentW,actionH);
         pageHost.SetBounds(0,0,contentW,clientH-actionH);
         foreach(var page in new[]{mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage})page.SetBounds(0,0,pageW,pageH);
         int m=P(20),inner=Math.Max(P(120),pageW-P(40));
         for(int i=0;i<navItems.Length;i++)navItems[i].SetBounds(P(8),P(96)+i*P(44),P(144),P(36));
-        version.SetBounds(P(20),clientH-P(20)-P(16),P(120),P(16));
+        version.SetBounds(P(20),clientH-appH-P(20)-P(16),P(120),P(16));
 
         more.SetBounds(m,P(12),P(60),P(30));
         quitButton.SetBounds(more.Right+P(8),P(12),P(84),P(30));
@@ -565,10 +577,10 @@ internal sealed class SettingsForm : Form
         int titleWidth=Math.Max(P(128),pageW-P(200));
         for(int i=0;i<pageTitles.Length;i++)
         {
-            pageTitles[i].SetBounds(m,P(18),titleWidth,P(30));
-            pageDescs[i].SetBounds(m,P(48),inner,P(16));
+            pageTitles[i].SetBounds(m,P(14),titleWidth,P(30));
+            pageDescs[i].SetBounds(m,P(44),inner,P(16));
         }
-        dismiss.SetBounds(ClientSize.Width-P(40),P(14),P(22),P(22));dismiss.BringToFront();
+        dismiss.SetBounds(appBar.Width-P(42),P(10),P(28),P(28));dismiss.BringToFront();
 
         int summaryH=P(44),detailH=P(112);
         int summaryTop=pageH-summaryH;
@@ -576,7 +588,7 @@ internal sealed class SettingsForm : Form
         summary.BackColor=colors==null?Color.White:colors.Background;
         summary.SetBounds(m,summaryTop,inner,summaryH);
         summary.BringToFront();
-        int gridTop=P(76);
+        int gridTop=P(68);
         int gridBottom=(detailPanel.Visible?summaryTop-detailH:summaryTop)-P(24);
         detailPanel.SetBounds(m,summaryTop-detailH,inner,detailH);
         gridHost.SetBounds(m,gridTop,inner,Math.Max(P(120),gridBottom-gridTop));
@@ -613,8 +625,9 @@ internal sealed class SettingsForm : Form
         cy=styleCard.HeaderHeight();
         themeLabel.SetBounds(pad,cy,labelW,rowH);
         themeChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
-        accentLabel.SetBounds(pad,cy,labelW,rowH);
-        accentChoice.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
+        // Material ships a single palette: the legacy accent picker stays alive for
+        // settings compatibility but is no longer shown.
+        accentLabel.Visible=false;accentChoice.Visible=false;
         monitorLabel.SetBounds(pad,cy,labelW,rowH);
         monitor.SetBounds(pad+fieldOff,cy+rowMid,fieldW,ctrlH);cy+=rowH;
         fontLabel.SetBounds(pad,cy,labelW,rowH);
@@ -1242,6 +1255,7 @@ internal sealed class SettingsForm : Form
         thresholdGrid.SelectionMode=DataGridViewSelectionMode.CellSelect;
         thresholdGrid.EditMode=DataGridViewEditMode.EditOnKeystrokeOrF2;
         thresholdGrid.BorderStyle=BorderStyle.None;thresholdGrid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
+        thresholdGrid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;thresholdGrid.EnableHeadersVisualStyles=false;
         thresholdGrid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         thresholdGrid.ColumnHeadersHeight=P(32);thresholdGrid.RowTemplate.Height=P(40);
         thresholdGrid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
@@ -1488,18 +1502,20 @@ internal sealed class SettingsForm : Form
         preview.Colors=colors;preview.Invalidate();
         foreach(var control in new Control[]{sidebar,content,pageHost,mainPage,metricPage,appearancePage,thresholdPage,collectionPage,aboutPage,summary,detailPanel,gridHost})control.BackColor=colors.Background;
         actionBar.BackColor=colors.Surface;
+        appBar.BackColor=colors.AppBar;appBarTitle.BackColor=colors.AppBar;appBarTitle.ForeColor=colors.AppBarInk;
+        dismiss.Colors=colors;dismiss.BackColor=colors.AppBar;dismiss.ForeColor=colors.AppBarInk;dismiss.Tint=colors.AppBarInk;dismiss.Invalidate();
         foreach(Control control in actionBar.Controls){control.BackColor=colors.Surface;if(control is Label)control.ForeColor=colors.Muted;else control.ForeColor=colors.Ink;}
         searchFrame.BackColor=colors.Surface;search.BackColor=colors.Surface;search.ForeColor=colors.Ink;
         searchHint.BackColor=colors.Surface;searchHint.ForeColor=colors.Muted;
         grid.BackgroundColor=colors.Surface;grid.GridColor=Ui.Blend(colors.Line,colors.Surface,0.35f);
         grid.DefaultCellStyle.BackColor=colors.Surface;grid.DefaultCellStyle.ForeColor=colors.Ink;
         grid.DefaultCellStyle.SelectionBackColor=colors.Hover;grid.DefaultCellStyle.SelectionForeColor=colors.Ink;
-        grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
+        grid.ColumnHeadersDefaultCellStyle.BackColor=colors.Surface;grid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         grid.ColumnHeadersDefaultCellStyle.Font=smallFont;grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
         thresholdGrid.BackgroundColor=colors.Surface;thresholdGrid.GridColor=Ui.Blend(colors.Line,colors.Surface,0.55f);
         thresholdGrid.DefaultCellStyle.BackColor=colors.Surface;thresholdGrid.DefaultCellStyle.ForeColor=colors.Ink;
         thresholdGrid.DefaultCellStyle.SelectionBackColor=colors.Hover;thresholdGrid.DefaultCellStyle.SelectionForeColor=colors.Ink;
-        thresholdGrid.ColumnHeadersDefaultCellStyle.BackColor=colors.Background;thresholdGrid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
+        thresholdGrid.ColumnHeadersDefaultCellStyle.BackColor=colors.Surface;thresholdGrid.ColumnHeadersDefaultCellStyle.ForeColor=colors.Muted;
         thresholdGrid.ColumnHeadersDefaultCellStyle.Font=smallFont;thresholdGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
         thresholdGrid.EnableHeadersVisualStyles=false;thresholdGrid.ScrollBars=ScrollBars.Vertical;Ui.ThemeScrollbars(thresholdGrid,colors.Dark);
         thresholdGrid.BackgroundColor=colors.Surface;thresholdGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor=colors.Background;
@@ -1513,7 +1529,7 @@ internal sealed class SettingsForm : Form
             row.DefaultCellStyle.BackColor=Color.Empty;
             if(IsGroupRow(row))
             {
-                row.DefaultCellStyle.BackColor=colors.Hover;row.DefaultCellStyle.SelectionBackColor=colors.Hover;
+                row.DefaultCellStyle.BackColor=colors.Background;row.DefaultCellStyle.SelectionBackColor=colors.Background;
                 row.DefaultCellStyle.ForeColor=colors.Muted;row.DefaultCellStyle.SelectionForeColor=colors.Muted;
             }
         }
@@ -1550,7 +1566,7 @@ internal sealed class SettingsForm : Form
             if(child is Label)child.ForeColor=child.Font==smallFont?colors.Muted:colors.Ink;
             var button=child as ActionButton;if(button!=null)button.Colors=colors;
             var segment=child as SegmentedChoice;if(segment!=null)segment.Colors=colors;
-            if(child==statusFrame){statusFrame.BackColor=colors.Hover;permission.BackColor=colors.Hover;permission.ForeColor=colors.Ink;}
+            if(child==statusFrame){statusFrame.BackColor=colors.Background;permission.BackColor=colors.Background;permission.ForeColor=colors.Ink;}
         }
         if(card==aboutCard)foreach(Control child in aboutCard.Controls)if(child is Label&&child.Font==bodyFont)child.ForeColor=colors.Muted;
     }

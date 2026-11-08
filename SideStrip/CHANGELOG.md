@@ -2,6 +2,15 @@
 
 版本号写在 `AppSettings.cs` 的 `AppInfo.Version`；程序集版本在 `AssemblyInfo.cs`。
 
+## v2.3 — 2026-11
+
+**视觉：全面改为 Material Design 3**
+- 新增 48 DIP 蓝色 AppBar（标题 + 关闭），窗口顶部独立于侧栏；标题区可拖动窗口。
+- 配色收敛为单一 Material 调色板（主色 `#1976D2` / 深色 `#90CAF9`），移除 Apple 蓝与 Claude 陶土两套可选配色；横条页不再显示“配色”行（对象保留以兼容检查）。
+- 卡片改为 4 DIP 圆角 + 两级 elevation（深色用 1 px `#FFFFFF1F` 描边）；侧栏选中项改 8% 主色底 + 主色文字。
+- 分段控件改 Material segmented（选中段主色实心）；开关、下拉、表格表头与分隔线对齐 MUI 规范（表头 11 DIP 灰字、只保留水平线）。
+- 版本号 v2.3；关于页“设计参考”改为 Material Design 3。
+
 ## v2.2 — 2026-10
 
 **设置窗**
