@@ -158,7 +158,7 @@ internal sealed class MonitorBar : Form
         labelFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.5f)*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         valueFont=new Font(family,size*nextScale,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
         unitFont=new Font(family,Math.Max(7f,size-3f)*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
-        groupFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2f)*nextScale,FontStyle.Bold,GraphicsUnit.Pixel);
+        groupFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.6f)*nextScale,FontStyle.Bold,GraphicsUnit.Pixel);
         if(menuFont!=null)menuFont.Dispose();
         menuFont=new Font("Microsoft YaHei UI",13*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
         scale=nextScale;
@@ -642,17 +642,23 @@ internal sealed class MonitorBar : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);if(layout==null)return;EnsureGroups();
-        var g=e.Graphics;
+        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+        // Resolve the hovered group once so the whole segment gets a single surface tint.
+        string hoverKey=null;
+        if(hoveredId!=null){BarGroup hovered;if(layoutGroups.TryGetValue(hoveredId,out hovered))hoverKey=hovered.Key;}
         for(int i=0;i<layout.Cells.Length;i++)
         {
             var cell=layout.Cells[i];BarGroup group;
             if(!layoutGroups.TryGetValue(cell.Id,out group))continue;
             var bounds=cell.Bounds;
-            int x=bounds.X+P(2);
+            // Material segmented surface: every group sits on a soft pill so columns read as units.
+            var slab=new RectangleF(bounds.X+P(4),bounds.Y+P(4),bounds.Width-P(8),bounds.Height-P(8));
+            Ui.Fill(g,group.Key==hoverKey?colors.Hover:Ui.Blend(colors.Ink,colors.Bar,0.955f),slab,P(8));
+            int x=bounds.X+P(9);
             int titleWidth=TextWidth(g,group.Title,groupFont);
             TextRenderer.DrawText(g,group.Title,groupFont,new Rectangle(x,bounds.Y,titleWidth,bounds.Height),colors.Muted,
                 TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-            x+=titleWidth+P(12);
+            x+=titleWidth+P(8);
             foreach(var item in group.Items)
             {
                 var style=settings.StyleFor(item.Id);
@@ -662,7 +668,7 @@ internal sealed class MonitorBar : Form
                     int prefixWidth=TextWidth(g,prefix,labelFont);
                     TextRenderer.DrawText(g,prefix,labelFont,new Rectangle(x,bounds.Y,prefixWidth,bounds.Height),colors.Muted,
                         TextFormatFlags.NoPadding|TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-                    x+=prefixWidth+P(4);
+                    x+=prefixWidth+P(3);
                 }
                 MetricInfo live;string text=current.TryGetValue(item.Id,out live)?MetricCatalog.Format(live,style):"—";
                 if(samplingError!=null||text=="—"||item.Unit=="s")
@@ -690,15 +696,15 @@ internal sealed class MonitorBar : Form
                         x+=unitWidth;
                     }
                 }
-                x+=P(8);
+                x+=P(7);
             }
             bool hasNext=i+1<layout.Cells.Length&&layout.Cells[i+1].Bounds.Top==cell.Bounds.Top;
             if(hasNext)
             {
                 var next=layout.Cells[i+1];
                 int mx=bounds.Right+(next.Bounds.Left-bounds.Right)/2;
-                using(var line=new Pen(Ui.Blend(colors.Line,colors.Background,0.55f)))
-                    g.DrawLine(line,mx,bounds.Y+P(8),mx,bounds.Bottom-P(8));
+                using(var line=new Pen(colors.Line))
+                    g.DrawLine(line,mx,bounds.Y+P(11),mx,bounds.Bottom-P(11));
             }
         }
         using(var line=new Pen(colors.Line))g.DrawLine(line,0,Height-1,Width,Height-1);

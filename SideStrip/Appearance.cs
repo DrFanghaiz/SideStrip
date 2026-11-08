@@ -910,10 +910,14 @@ internal sealed class StripPreview : Control
             int x=(int)Math.Round(b.X*factor),y=(int)Math.Round(b.Y*factor);
             int w=(int)Math.Round(b.Width*factor),h=(int)Math.Round(b.Height*factor);
             PreviewGroup group=groups[Math.Min(gi,groups.Count-1)];
-            int px=x+(int)Math.Round(2*dpiScale*factor);
+            // Mirror the running strip: a soft pill behind each group.
+            var slab=new RectangleF(x+(int)Math.Round(4*dpiScale*factor),y+(int)Math.Round(4*dpiScale*factor),
+                w-(int)Math.Round(8*dpiScale*factor),h-(int)Math.Round(8*dpiScale*factor));
+            Ui.Fill(g,Ui.Blend(Colors.Ink,Colors.Bar,0.955f),slab,8*dpiScale*factor);
+            int px=x+(int)Math.Round(9*dpiScale*factor);
             int titleWidth=TextWidth(g,group.Title,groupTitleFont);
             TextRenderer.DrawText(g,group.Title,groupTitleFont,new Rectangle(px,y,titleWidth,h),Colors.Muted,flags);
-            px+=titleWidth+(int)Math.Round(12*dpiScale*factor);
+            px+=titleWidth+(int)Math.Round(8*dpiScale*factor);
             foreach(var item in group.Items)
             {
                 var style=draft.StyleFor(item.Id);
@@ -943,15 +947,15 @@ internal sealed class StripPreview : Control
                         px+=unitWidth;
                     }
                 }
-                px+=(int)Math.Round(8*dpiScale*factor);
+                px+=(int)Math.Round(7*dpiScale*factor);
             }
             gi++;
             bool hasNext=i+1<layout.Cells.Length&&layout.Cells[i+1].Bounds.Top==b.Top;
             if(hasNext)
             {
                 int mx=x+w;
-                using(var pen=new Pen(Ui.Blend(Colors.Line,Colors.Background,0.55f)))
-                    g.DrawLine(pen,mx,y+(int)Math.Round(8*dpiScale*factor),mx,y+h-(int)Math.Round(8*dpiScale*factor));
+                using(var pen=new Pen(Colors.Line))
+                    g.DrawLine(pen,mx,y+(int)Math.Round(11*dpiScale*factor),mx,y+h-(int)Math.Round(11*dpiScale*factor));
             }
         }
         int icon=(int)Math.Round(18*dpiScale*factor),inset=(int)Math.Round(9*dpiScale*factor);

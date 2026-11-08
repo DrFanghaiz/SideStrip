@@ -173,7 +173,7 @@ internal sealed class SettingsForm : Form
 
         // 横条页: theme, accent, monitor and the live strip preview.
         pageTitles[1]=LabelAt(appearancePage,"横条",24,24,320,32,titleFont);pageTitles[1].Name="appearanceTitle";
-        pageDescs[1]=LabelAt(appearancePage,"主题、配色、字体与停靠屏幕，改动即时预览。",24,56,512,16,smallFont);
+        pageDescs[1]=LabelAt(appearancePage,"主题、字体与停靠屏幕，改动即时预览。",24,56,512,16,smallFont);
         appearancePage.Controls.Add(Card(styleCard,"主题与数值字体"));
         themeLabel=CardLabel(styleCard,"主题");
         SegmentAt(styleCard,themeChoice,"themeChoice","外观主题",0,0,400,32);themeChoice.SelectedIndex=Array.IndexOf(Themes,current.Theme);
