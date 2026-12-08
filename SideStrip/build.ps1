@@ -1,6 +1,7 @@
 param(
     [string]$OutputPath = (Join-Path $PSScriptRoot 'bin'),
-    [string]$ZipPath = ''
+    [string]$ZipPath = '',
+    [string]$IconPath = (Join-Path $PSScriptRoot 'Assets\sidestrip.ico')
 )
 $ErrorActionPreference = 'Stop'
 $compilerPath = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -9,8 +10,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $sensorRuntime 'LibreHardwareMonitor
     throw 'Missing pinned LibreHardwareMonitor 0.9.6 runtime. See .vendor/LibreHardwareMonitor-0.9.6/README.md.'
 }
 New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
+if (-not (Test-Path -LiteralPath $IconPath)) { throw "Missing application icon: $IconPath" }
 & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ /utf8output `
     ('/win32manifest:' + (Join-Path $PSScriptRoot 'app.manifest')) `
+    ('/win32icon:' + $IconPath) `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
     ('/r:' + (Join-Path $sensorRuntime 'LibreHardwareMonitorLib.dll')) `
     ('/out:' + (Join-Path $OutputPath 'SideStrip.exe')) `

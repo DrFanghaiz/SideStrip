@@ -107,6 +107,8 @@ internal static class StripLayout
     internal static string GroupKey(string id)
     {
         if (string.IsNullOrEmpty(id)) return "";
+        if (id.StartsWith("pdh:disk:", StringComparison.OrdinalIgnoreCase)
+            || id.StartsWith("volume:", StringComparison.OrdinalIgnoreCase)) return "DISK";
         int dot = id.IndexOf('.');
         string head = (dot > 0 ? id.Substring(0, dot) : id).ToUpperInvariant();
         switch (head)
@@ -114,11 +116,11 @@ internal static class StripLayout
             case "CPU": return "CPU";
             case "GPU": return "GPU";
             case "MEM": case "MEMORY": return "MEM";
-            case "NET": case "NETWORK": return "NET";
+            case "NET": case "NETWORK": case "DATA": case "TRAFFIC": return "NET";
             case "DISK": return "DISK";
             case "BAT": case "BATTERY": return "BAT";
             case "SYS": case "SYSTEM": case "DASH": return "SYS";
-            default: return head;
+            default: return "OTHER";
         }
     }
 
@@ -154,13 +156,40 @@ internal static class StripLayout
 
     internal static string GroupPrefix(string key, MetricInfo item)
     {
+        return GroupPrefix(key, item, null);
+    }
+
+    internal static string GroupPrefix(string key, MetricInfo item, MetricStyle style)
+    {
+        string custom = style == null || string.IsNullOrWhiteSpace(style.Label) ? "" : style.Label.Trim();
         if (key == "NET")
+        {
+            if (item.Id == "DATA.DayUp" || item.Id == "traffic.daily_up") return custom.Length != 0 ? custom : "日↑";
+            if (item.Id == "DATA.DayDown" || item.Id == "traffic.daily_down") return custom.Length != 0 ? custom : "日↓";
+            if (custom.Length != 0) return custom;
             return item.ShortName.Contains("下") || item.Id.EndsWith(".Down", StringComparison.OrdinalIgnoreCase)
                 || item.Id.EndsWith(".download", StringComparison.OrdinalIgnoreCase) ? "↓" : "↑";
+        }
         if (key == "DISK")
-            return item.ShortName.Contains("写") || item.Id.EndsWith(".Write", StringComparison.OrdinalIgnoreCase) ? "写" : "读";
-        if (key == "SYS") return item.ShortName;
-        return "";
+        {
+            if (item.Id == "DISK.Temp" || item.Unit == "°C") return custom;
+            if (custom.Length != 0) return custom;
+            if (item.ShortName.Contains("写") || item.Id.EndsWith(".Write", StringComparison.OrdinalIgnoreCase)
+                || item.Id.EndsWith(":write", StringComparison.OrdinalIgnoreCase)) return "写";
+            if (item.ShortName.Contains("读") || item.Id.EndsWith(".Read", StringComparison.OrdinalIgnoreCase)
+                || item.Id.EndsWith(":read", StringComparison.OrdinalIgnoreCase)) return "读";
+            return MetricCatalog.DisplayName(item, style ?? new MetricStyle());
+        }
+        if (key == "CPU")
+        {
+            if (custom.Length != 0) return custom;
+            if (item.Id == "CPU.CoreMax" || item.Id == "system.cpu_coremax") return "峰";
+            if (item.Id == "CPU.Pump") return "泵";
+            return "";
+        }
+        if (key == "GPU") return custom;
+        if (key == "SYS" || key == "OTHER") return MetricCatalog.DisplayName(item, style ?? new MetricStyle());
+        return custom;
     }
 
     private static int Pixels(int dip, float scale) { return (int)Math.Round(dip * scale); }

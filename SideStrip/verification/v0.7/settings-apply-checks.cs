@@ -128,6 +128,152 @@ internal static class SettingsApplyChecks
             }
         });
 
+        Check("footer_action_bar_and_buttons_stay_visible_inside_window",delegate{
+            using(var form=Create(null))
+            {
+                form.Show();Application.DoEvents();
+                var bar=Field<Panel>(form,"actionBar");
+                var client=form.ClientRectangle;
+                Assert(bar.Visible&&bar.Width>0&&bar.Height>0,"Footer actionBar must stay visible and non-empty.");
+                var barRect=form.RectangleToClient(bar.RectangleToScreen(bar.ClientRectangle));
+                Assert(client.Contains(barRect),"Footer actionBar ("+barRect+") must fit inside form client bounds ("+client+").");
+                foreach(string btnName in new[]{"more","quitButton","cancel","applyButton","done"})
+                {
+                    var btn=Field<ActionButton>(form,btnName);
+                    Assert(btn.Visible&&btn.Width>0&&btn.Height>0,"Footer button '"+btnName+"' must be visible.");
+                    var rect=form.RectangleToClient(btn.RectangleToScreen(btn.ClientRectangle));
+                    Assert(client.Contains(rect),"Footer button '"+btnName+"' ("+rect+") is clipped outside form client bounds ("+client+").");
+                }
+                form.Hide();
+            }
+        });
+
+        Check("group_order_change_enables_apply_and_persists",delegate{
+            AppSettings applied=null;
+            using(var form=Create(s=>{applied=s;}))
+            {
+                form.Show();Application.DoEvents();
+                typeof(SettingsForm).GetMethod("MoveGroup",Private).Invoke(form,new object[]{1});
+                Application.DoEvents();
+                Assert(IsChanged(form),"Reordering groups must mark draft as changed.");
+                Assert(Field<ActionButton>(form,"applyButton").Enabled,"Reordering groups must enable the apply button.");
+                ClickButton(form,"applyButton");
+                Assert(applied!=null&&applied.GroupOrder!=null&&applied.GroupOrder.Length>=2&&applied.GroupOrder[0]=="GPU"&&applied.GroupOrder[1]=="CPU","Updated GroupOrder must persist through Apply.");
+                form.Hide();
+            }
+        });
+
+        Check("data_and_metric_bug_fixes",delegate{
+            var coreMaxGroups=MetricCatalog.LiteGroups("CPU.CoreMax");
+            Assert(coreMaxGroups.Contains("CPU"),"CPU.CoreMax must enable the CPU hardware group.");
+            var diskTemp=MetricCatalog.LiteItems().First(m=>m.Id=="DISK.Temp");
+            Assert(StripLayout.GroupPrefix("DISK",diskTemp)!="读","DISK.Temp must not inherit the read prefix.");
+            Assert(StripLayout.GroupKey("MOBO.Temp")=="OTHER"&&StripLayout.GroupKey("FPS")=="OTHER","Unlisted host metrics must group under OTHER.");
+            Assert(StripLayout.GroupKey("DATA.DayDown")=="NET"&&StripLayout.GroupKey("pdh:disk:_Total:read")=="DISK","Traffic and PDH disk ids must map to NET and DISK.");
+            var dayUp=MetricCatalog.LiteItems().First(m=>m.Id=="DATA.DayUp");
+            Assert(StripLayout.GroupPrefix("NET",dayUp)=="日↑","Daily upload must keep its daily prefix.");
+            var sysIdsMethod=typeof(MonitorBar).GetMethod("SystemIdsFor",BindingFlags.Static|BindingFlags.NonPublic);
+            var resolved=(string[])sysIdsMethod.Invoke(null,new object[]{new[]{"DATA.DayDown"}});
+            Assert(resolved.Contains("network.download")&&resolved.Contains("network.upload"),"DATA.DayDown must trigger network byte-counter sampling.");
+        });
+
+        Check("threshold_inline_edit_commits_on_apply_and_blocks_invalid_close",delegate{
+            int appliedCount=0;AppSettings applied=null;
+            using(var form=Create(s=>{appliedCount++;applied=s.Copy();}))
+            {
+                form.Show();Application.DoEvents();
+                ClickNav(Field<NavItem[]>(form,"navItems")[3]);
+                var tgrid=Field<DataGridView>(form,"thresholdGrid");
+                var row=tgrid.Rows.Cast<DataGridViewRow>().First(r=>object.Equals(r.Tag,"CPU.Load"));
+                tgrid.CurrentCell=row.Cells["thresholdWarn"];
+                tgrid.BeginEdit(true);
+                ((TextBox)tgrid.EditingControl).Text="75";
+                Application.DoEvents();
+                Assert(Field<ActionButton>(form,"applyButton").Enabled,"Typing a threshold must enable Apply before leaving the cell.");
+                ClickButton(form,"applyButton");
+                MetricThreshold savedThreshold;
+                Assert(appliedCount==1&&applied!=null&&applied.Thresholds.TryGetValue("CPU.Load",out savedThreshold)&&savedThreshold.Warn==75,"Apply must commit the active threshold cell edit.");
+
+                tgrid.CurrentCell=row.Cells["thresholdCrit"];
+                tgrid.BeginEdit(true);
+                ((TextBox)tgrid.EditingControl).Text="60";
+                Application.DoEvents();
+                typeof(SettingsForm).GetMethod("Save",Private).Invoke(form,new object[]{true});
+                Application.DoEvents();
+                Assert(!form.IsDisposed&&form.Visible,"Invalid threshold (crit <= warn) must block Save(true) and keep SettingsForm open.");
+                Assert(Field<string>(form,"formError")!=null,"Invalid threshold edit must surface formError.");
+                Assert(appliedCount==1,"Invalid threshold edit must not call apply callback again.");
+                typeof(SettingsForm).GetField("closeConfirmed",Private).SetValue(form,true);
+                form.Hide();
+            }
+        });
+
+        Check("group_order_arrows_respect_boundaries_and_force_close_skips_prompt",delegate{
+            using(var form=Create(null))
+            {
+                form.Show();Application.DoEvents();
+                var up=Field<GlyphButton>(form,"groupUp");
+                var down=Field<GlyphButton>(form,"groupDown");
+                Assert(!up.Enabled&&down.Enabled,"At first group index (0), groupUp must be disabled and groupDown enabled.");
+                typeof(SettingsForm).GetMethod("MoveGroup",Private).Invoke(form,new object[]{1});
+                Application.DoEvents();
+                Assert(up.Enabled&&down.Enabled,"After moving first group right to index 1, both up and down arrows must be enabled.");
+                Assert(IsChanged(form),"Moving a group must leave unsaved changes pending.");
+                form.ForceClose();
+                Application.DoEvents();
+                Assert(form.IsDisposed||!form.Visible,"ForceClose must close SettingsForm cleanly without blocking on an unsaved-changes prompt.");
+            }
+        });
+
+        Check("monitor_selection_sync_and_physical_identity_preserved",delegate{
+            var dPrimary=new DisplayTarget{DeviceName=@"\\.\DISPLAY1",MonitorPath=@"\\?\DISPLAY#DELA275#UID1",FriendlyName="DELL S2725QS",Bounds=new Rectangle(0,0,3840,2160),Primary=true,DpiScale=1.5f};
+            var dSecondary=new DisplayTarget{DeviceName=@"\\.\DISPLAY2",MonitorPath=@"\\?\DISPLAY#CPO1658#UID2",FriendlyName="HDMI",Bounds=new Rectangle(-1200,0,1200,1920),Primary=false,DpiScale=1.25f};
+            var autoCfg=new AppSettings();
+            DisplayTarget resolved;bool fallback;
+            // Only primary awake at boot -> temporary fallback must NOT mutate Auto setting.
+            Assert(DisplayMonitors.ResolveFrom(new[]{dPrimary},autoCfg,out resolved,out fallback)&&fallback&&resolved.DeviceName==dPrimary.DeviceName,"Auto mode with primary-only must fall back cleanly.");
+            Assert(DisplayMonitors.IsAuto(autoCfg),"Fallback must keep Auto mode unchanged.");
+            // Secondary wakes up -> resolves back to secondary automatically.
+            Assert(DisplayMonitors.ResolveFrom(new[]{dPrimary,dSecondary},autoCfg,out resolved,out fallback)&&!fallback&&resolved.DeviceName==dSecondary.DeviceName,"Once secondary wakes, Auto mode must return to secondary.");
+
+            // Explicit physical monitor must stay pinned even if Windows swaps DISPLAY1/DISPLAY2 or renumbers to DISPLAY3.
+            var pinned=new AppSettings{MonitorId=@"\\.\DISPLAY2",MonitorPath=dSecondary.MonitorPath,MonitorName=dSecondary.Summary()};
+            var dPrimarySwapped=new DisplayTarget{DeviceName=@"\\.\DISPLAY2",MonitorPath=dPrimary.MonitorPath,FriendlyName="DELL S2725QS",Bounds=new Rectangle(0,0,3840,2160),Primary=true,DpiScale=1.5f};
+            var dSecondaryRenumbered=new DisplayTarget{DeviceName=@"\\.\DISPLAY3",MonitorPath=dSecondary.MonitorPath,FriendlyName="HDMI",Bounds=new Rectangle(-1200,0,1200,1920),Primary=false,DpiScale=1.25f};
+            Assert(DisplayMonitors.ResolveFrom(new[]{dPrimarySwapped,dSecondaryRenumbered},pinned,out resolved,out fallback)&&!fallback&&resolved.DeviceName==@"\\.\DISPLAY3","Physical MonitorPath must keep tracking the HDMI monitor across Windows DISPLAY renumbering.");
+
+            // Disconnected explicit monitor must fall back rather than latching onto an unrelated monitor sharing DISPLAY2.
+            Assert(DisplayMonitors.ResolveFrom(new[]{dPrimarySwapped},pinned,out resolved,out fallback)&&fallback,"When pinned monitor is absent, a different physical monitor on the old GDI name must NOT count as a match.");
+
+            // UI sync between Main page and Bar page display dropdowns + serialization round-trip.
+            AppSettings applied=null;
+            using(var form=new SettingsForm(screen,new AppSettings{MetricIds=MetricCatalog.DefaultLiteIds()},MetricCatalog.LiteItems(),
+                "Synthetic validation",s=>{applied=s.Copy();},delegate{},new ContextMenuStrip(),s=>"预计 1 行"))
+            {
+                form.Show();Application.DoEvents();
+                var mainBox=Field<ThemedComboBox>(form,"mainMonitor");
+                var barBox=Field<ThemedComboBox>(form,"monitor");
+                Assert(mainBox.SelectedIndex==0&&barBox.SelectedIndex==0,"Auto mode must initialize both monitor selectors to index 0.");
+                Assert(!IsChanged(form),"Auto settings form must open clean.");
+                if(mainBox.Items.Count>1)
+                {
+                    mainBox.SelectedIndex=mainBox.Items.Count-1;
+                    var evt=typeof(ThemedComboBox).GetField("SelectionChangeCommitted",Private);
+                    var del=evt==null?null:(Delegate)evt.GetValue(mainBox);
+                    if(del!=null)del.DynamicInvoke(mainBox,EventArgs.Empty);
+                    Application.DoEvents();
+                    Assert(barBox.SelectedIndex==mainBox.SelectedIndex,"Main page monitor change must sync to Bar page monitor combo.");
+                    Assert(IsChanged(form),"Selecting an explicit monitor must mark draft changed.");
+                    ClickButton(form,"applyButton");
+                    Assert(applied!=null&&!string.IsNullOrEmpty(applied.MonitorId),"Applied settings must carry chosen MonitorId.");
+                    var reloaded=AppSettings.Parse(new JavaScriptSerializer().Serialize(applied));
+                    Assert(reloaded.MonitorId==applied.MonitorId&&reloaded.MonitorPath==applied.MonitorPath&&reloaded.MonitorName==applied.MonitorName,
+                        "MonitorId, MonitorPath and MonitorName must survive settings serialization round-trip.");
+                }
+                form.ForceClose();
+            }
+        });
+
         var report=new{passed=Results.Count-failed,failed=failed,skipped=0,checks=Results,scope="SettingsForm apply/validate/navigation regression checks; no AppBar docking, no hardware collector, no real user settings writes."};
         string reportJson=new JavaScriptSerializer().Serialize(report);
         File.WriteAllText(Path.Combine(output,"settings-apply-checks.json"),reportJson,new System.Text.UTF8Encoding(false));

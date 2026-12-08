@@ -43,6 +43,8 @@ internal sealed class AppSettings
     public int? WindowY { get; set; }
     public string[] GroupOrder { get; set; }
     public string MonitorId { get; set; }
+    public string MonitorPath { get; set; }
+    public string MonitorName { get; set; }
     public string GpuId { get; set; }
     public int IntervalMs { get; set; }
     public string[] MetricIds { get; set; }
@@ -53,7 +55,7 @@ internal sealed class AppSettings
         Theme="Light";Accent="Apple";BarFont="Segoe UI";BarFontSize=13.5f;BarFontBold=false;
         AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;
         Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
-        MonitorId="";GpuId="";IntervalMs=1000;
+        MonitorId="";MonitorPath="";MonitorName="";GpuId="";IntervalMs=1000;
         // New installations use the LiteMonitor-style catalogue. Existing
         // settings.json is read as-is; old ids remain valid and are not rewritten.
         MetricIds=MetricCatalog.DefaultLiteIds();
@@ -76,6 +78,11 @@ internal sealed class AppSettings
         if(BarFontSize<9||BarFontSize>24)throw new ArgumentException("横条数值字号必须在 9 到 24 之间。");
         if(TrayDoubleClick<0||TrayDoubleClick>1)throw new ArgumentException("托盘双击动作无效。");
         if(ClickThrough&&!ShowTrayIcon)throw new ArgumentException("开启鼠标穿透时必须保留托盘图标，否则无法关闭穿透。");
+        if(MonitorId==null)MonitorId="";
+        if(MonitorPath==null)MonitorPath="";
+        if(MonitorName==null)MonitorName="";
+        if(string.Equals(MonitorId,"auto",StringComparison.OrdinalIgnoreCase)){MonitorId="";MonitorPath="";MonitorName="";}
+        if(GpuId==null)GpuId="";
         if(GroupOrder==null)GroupOrder=(string[])StripLayout.CanonicalGroupOrder.Clone();
         if(Thresholds==null)throw new ArgumentException("阈值设置不能为空。");
         foreach(var entry in Thresholds)

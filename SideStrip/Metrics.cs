@@ -262,7 +262,7 @@ internal static class MetricCatalog
         map["DASH.IP"]=new LiteBinding{Special="ip"};
         map["CPU.Load"]=new LiteBinding{LegacyId="cpu.usage"};
         map["CPU.Temp"]=new LiteBinding{LegacyId="cpu.temperature",Groups=new[]{"CPU"}};
-        map["CPU.CoreMax"]=new LiteBinding{Special="coremax"};
+        map["CPU.CoreMax"]=new LiteBinding{Special="coremax",Groups=new[]{"CPU"}};
         map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"},Names=new[]{"CPU Core #1","Core #1","CPU Core"}};
         map["CPU.Power"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Power"},Names=new[]{"Package","CPU Package","Cores"}};
         map["CPU.Voltage"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"Core","CPU Core","Vcore","VID"}};
@@ -602,7 +602,7 @@ internal sealed class SystemMetrics : IDisposable
         Set(items,"battery.percent",battery&&power.BatteryLifePercent>=0&&power.BatteryLifePercent<=1?(double?)(100*power.BatteryLifePercent):null);
         Set(items,"battery.remaining",battery&&power.BatteryLifeRemaining>=0?(double?)power.BatteryLifeRemaining:null);
         if(!battery){items["battery.percent"].Status="未检测到电池";items["battery.remaining"].Status="未检测到电池";}
-        if(discover||selected.Any(id=>id.StartsWith("network.",StringComparison.Ordinal)))
+        if(discover||selected.Any(id=>id.StartsWith("network.",StringComparison.Ordinal)||id.StartsWith("traffic.",StringComparison.Ordinal)))
         {
             long received=0,sent=0;int readyAdapters=0;
             var next=new Dictionary<string,long[]>();
