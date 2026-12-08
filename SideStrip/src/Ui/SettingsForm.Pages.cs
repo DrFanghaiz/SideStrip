@@ -396,7 +396,7 @@ internal sealed partial class SettingsForm
         ThemeGridScrollbars();
     }
 
-    private void SelectPage(int index)
+    internal void SelectPage(int index)
     {
         if (index < 0 || index >= 6) return;
         ShowPageAt(index);

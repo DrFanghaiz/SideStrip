@@ -16,16 +16,44 @@ internal sealed class StripLayoutResult
 
 internal static class StripLayout
 {
-    private const int RowDip = 28;
-    private const int PadDip = 8;
-    private const int ToolsDip = 68;
-    private const int InnerGapDip = 8;
-    private const int GroupGapDip = 16;
+    public static void DensityMetrics(string density, out int rowDip, out int padYDip, out int padXDip,
+        out int innerGapDip, out int groupGapDip, out int toolsDip)
+    {
+        switch (density)
+        {
+            case "Compact":
+                rowDip = 24; padYDip = 3; padXDip = 6; innerGapDip = 6; groupGapDip = 12; toolsDip = 62;
+                break;
+            case "Comfortable":
+                rowDip = 32; padYDip = 5; padXDip = 10; innerGapDip = 10; groupGapDip = 18; toolsDip = 72;
+                break;
+            default:
+                rowDip = 28; padYDip = 4; padXDip = 8; innerGapDip = 8; groupGapDip = 16; toolsDip = 68;
+                break;
+        }
+    }
+
+    public static int SingleRowDip(string density) { return HeightDip(1, density); }
+
+    public static int HeightDip(int rows, string density)
+    {
+        int row, padY, padX, innerGap, groupGap, tools;
+        DensityMetrics(density, out row, out padY, out padX, out innerGap, out groupGap, out tools);
+        return 2 * padY + rows * row;
+    }
 
     public static StripLayoutResult Create(string[] ids, int[] widths, int availableWidth, int maxHeight, float scale)
     {
+        return Create(ids, widths, availableWidth, maxHeight, scale, "Left", "Standard");
+    }
+
+    public static StripLayoutResult Create(string[] ids, int[] widths, int availableWidth, int maxHeight, float scale,
+        string alignment, string density)
+    {
         if (ids.Length == 0) throw new ArgumentException("请至少选择一项监控指标。");
-        int padding = Pixels(PadDip, scale), tools = Pixels(ToolsDip, scale);
+        int rowDip, padYDip, padXDip, innerGapDip, groupGapDip, toolsDip;
+        DensityMetrics(density, out rowDip, out padYDip, out padXDip, out innerGapDip, out groupGapDip, out toolsDip);
+        int padding = Pixels(padXDip, scale), tools = Pixels(toolsDip, scale);
         if (availableWidth < padding * 2 + tools)
             throw new ArgumentException("显示器过窄，无法容纳设置和菜单按钮，请更换更宽的显示器。");
         for (int i = 0; i < ids.Length; i++)
@@ -37,7 +65,7 @@ internal static class StripLayout
         int cellBudget = contentRight - padding;
         var gaps = new int[n];
         for (int i = 1; i < n; i++)
-            gaps[i] = SameGroup(ids[i - 1], ids[i]) ? Pixels(InnerGapDip, scale) : Pixels(GroupGapDip, scale);
+            gaps[i] = SameGroup(ids[i - 1], ids[i]) ? Pixels(innerGapDip, scale) : Pixels(groupGapDip, scale);
 
         int[] rowOf = new int[n];
         if (RowWidth(widths, gaps, 0, n - 1) <= cellBudget)
@@ -73,22 +101,45 @@ internal static class StripLayout
         }
 
         var cells = new StripCell[n];
-        int currentRow = 0, cx = padding;
-        for (int i = 0; i < n; i++)
+        for (int start = 0; start < n;)
         {
-            if (i > 0)
+            int row = rowOf[start], end = start + 1;
+            while (end < n && rowOf[end] == row) end++;
+            int gapCount = end - start - 1;
+            int extra = cellBudget - RowWidth(widths, gaps, start, end - 1);
+            int x = padding;
+            if (alignment == "Center" || (alignment == "Spread" && gapCount == 0))
+                x += extra / 2;
+
+            int evenGap = 0, remainder = 0;
+            if (alignment == "Spread" && gapCount > 0)
             {
-                if (rowOf[i] != rowOf[i - 1]) { currentRow = rowOf[i]; cx = padding; }
-                else cx += gaps[i];
+                int space = cellBudget;
+                for (int i = start; i < end; i++) space -= widths[i];
+                evenGap = space / gapCount;
+                // The only minimums are the same-group and cross-group gaps.
+                int flexibleGaps = gapCount, initialGap = evenGap;
+                for (int i = start + 1; i < end; i++)
+                    if (gaps[i] > initialGap) { space -= gaps[i]; flexibleGaps--; }
+                evenGap = space / flexibleGaps;
+                remainder = space % flexibleGaps;
+                for (int i = start + 1; i < end; i++)
+                    if (gaps[i] <= initialGap) gaps[i] = evenGap + (remainder-- > 0 ? 1 : 0);
             }
-            int top = Pixels(4 + currentRow * RowDip, scale);
-            int bottom = Pixels(4 + (currentRow + 1) * RowDip, scale);
-            cells[i] = new StripCell { Id = ids[i], Bounds = new Rectangle(cx, top, widths[i], bottom - top) };
-            cx += widths[i];
+
+            int top = Pixels(padYDip + row * rowDip, scale);
+            int bottom = Pixels(padYDip + (row + 1) * rowDip, scale);
+            for (int i = start; i < end; i++)
+            {
+                if (i > start) x += gaps[i];
+                cells[i] = new StripCell { Id = ids[i], Bounds = new Rectangle(x, top, widths[i], bottom - top) };
+                x += widths[i];
+            }
+            start = end;
         }
 
         int rows = rowOf[n - 1] + 1;
-        int height = Pixels(8 + rows * RowDip, scale);
+        int height = Pixels(HeightDip(rows, density), scale);
         if (height > maxHeight)
             throw new ArgumentException("已选 " + n + " 项需要 " + rows + " 行（" + height +
                 " 像素），超过当前显示器可预留的 " + maxHeight + " 像素。请减少指标或更换显示器。");

@@ -66,6 +66,9 @@ internal sealed partial class SettingsForm
         var next = CurrentDraft();
         return next.Theme != original.Theme || next.Accent != original.Accent || next.BarFont != original.BarFont
             || next.BarFontSize != original.BarFontSize || next.BarFontBold != original.BarFontBold
+            || next.DockEdge != original.DockEdge || next.BarAlign != original.BarAlign || next.BarDensity != original.BarDensity
+            || next.BarOpacity != original.BarOpacity || next.ShowMicroBars != original.ShowMicroBars
+            || next.PillClickAction != original.PillClickAction || next.AutoHideFullscreen != original.AutoHideFullscreen
             || next.AutoStart != original.AutoStart || next.ShowTrayIcon != original.ShowTrayIcon
             || next.TrayDoubleClick != original.TrayDoubleClick || next.ClickThrough != original.ClickThrough
             || !SameThresholds(next.Thresholds, original.Thresholds)
@@ -176,7 +179,7 @@ internal sealed partial class SettingsForm
         tips.SetToolTip(layoutPreview, layoutPreview.Text + "\n实际读数变长时，行数可能增加。");
         DisplayTarget target; bool fallback;
         DisplayMonitors.Resolve(currentDraft, out target, out fallback);
-        context.Text = (target == null ? "自动" : target.DisplayNumberLabel()) + " · 顶部停靠 · " + selectedIds.Count + " 项";
+        context.Text = (target == null ? "自动" : target.DisplayNumberLabel()) + (currentDraft.DockEdge == "Bottom" ? " · 底部停靠 · " : " · 顶部停靠 · ") + selectedIds.Count + " 项";
         UpdateDisplayHint(currentDraft, target, fallback);
         RefreshPreview();
     }

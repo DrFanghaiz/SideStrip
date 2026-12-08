@@ -75,6 +75,8 @@ internal sealed class MonitorBar : Form
     private readonly GlyphButton preferences=new GlyphButton{SettingsGlyph=true},more=new GlyphButton{Glyph="more"};
     private readonly ToolTip tip=new ToolTip{AutoPopDelay=15000};
     private readonly NotifyIcon tray=new NotifyIcon();
+    private readonly HoverPopover hoverPopover=new HoverPopover();
+    private readonly ContextMenuStrip pillMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ContextMenuStrip trayMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ToolStripMenuItem monitorMenu=new ToolStripMenuItem("停靠显示器");
     private readonly ToolStripMenuItem visibilityItem=new ToolStripMenuItem("隐藏监控栏");
@@ -101,15 +103,17 @@ internal sealed class MonitorBar : Form
     private HardwareSensors hardware;
     private SystemMetrics systemMetrics;
     private DiskMetrics diskMetrics;
-    private string hardwareKey,samplingError,layoutError,layoutSignature="",hoveredId,activeDeviceName="";
+    private string hardwareKey,samplingError,layoutError,layoutSignature="",hoveredId,pressedPillId,activeDeviceName="";
     private Rectangle activeMonitorBounds;
     private string permissionStatus="等待检查硬件读取权限…";
     private int revision,retryRevision,discoveryRequest=1,completedDiscovery,fallbackGraceChecks;
     private DateTime discoveryStartedUtc=DateTime.UtcNow;
     private readonly System.Windows.Forms.Timer discoveryWatchdog=new System.Windows.Forms.Timer();
     private readonly System.Windows.Forms.Timer displayTimer=new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer fullscreenTimer=new System.Windows.Forms.Timer{Interval=1000};
+    private readonly int ownPid=Native.GetCurrentProcessId();
     private EventHandler displaySettingsChanged;
-    private bool registered,positioning,fullscreen,barHidden,closingRequested,resourcesDisposed,discovering=true,inFallback,fallbackNotified;
+    private bool registered,positioning,abnFullscreen,detectedFullscreen,fullscreen,hiddenByFullscreen,barHidden,closingRequested,resourcesDisposed,discovering=true,inFallback,fallbackNotified;
     private bool openSettingsOnStart;
     private float scale=1;
 
@@ -120,10 +124,16 @@ internal sealed class MonitorBar : Form
         foreach(var metric in MetricCatalog.Common())catalogue.Add(metric.Id,metric);
         Text="SideStrip — 副屏性能监控";AccessibleName="SideStrip 副屏性能监控";
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;ShowInTaskbar=false;DoubleBuffered=true;
-        Bounds=new Rectangle(screen.Bounds.Left,screen.Bounds.Top,screen.Bounds.Width,36);
+        int initialHeight=StripLayout.SingleRowDip(settings.BarDensity);
+        Bounds=new Rectangle(screen.Bounds.Left,settings.DockEdge=="Bottom"?screen.Bounds.Bottom-initialHeight:screen.Bounds.Top,screen.Bounds.Width,initialHeight);
+        Opacity=Math.Max(0.6,Math.Min(1.0,settings.BarOpacity/100.0));
         preferences.AccessibleName="打开 SideStrip 设置";more.AccessibleName="SideStrip 菜单：隐藏、恢复或退出";
         preferences.TabIndex=0;more.TabIndex=1;
-        preferences.Click+=delegate{OpenSettings();};more.Click+=delegate{trayMenu.Show(more,new Point(0,more.Height));};
+        preferences.Click+=delegate{OpenSettings();};more.Click+=delegate{
+            bool bottom=settings.DockEdge=="Bottom";
+            trayMenu.Show(more,new Point(more.Width,bottom?0:more.Height),
+                bottom?ToolStripDropDownDirection.AboveLeft:ToolStripDropDownDirection.BelowLeft);
+        };
         tip.SetToolTip(preferences,"指标与外观设置");tip.SetToolTip(more,"隐藏或退出 SideStrip");Controls.Add(preferences);Controls.Add(more);
         UpdateTrayText("SideStrip · 等待采样");
         trayMenu.Items.Add("指标与外观…",null,delegate{OpenSettings();});
@@ -136,6 +146,13 @@ internal sealed class MonitorBar : Form
         // 托盘使用系统菜单循环的 ContextMenuStrip：自绘 PopupMenu 在托盘点击后
         // 拿不到前台激活，会立刻收到 Deactivate 而消失。
         tray.ContextMenuStrip=trayMenu;
+        pillMenu.Items.Add("打开任务管理器",null,delegate{OpenSystemTool("taskmgr.exe","任务管理器");});
+        pillMenu.Items.Add("打开资源监视器",null,delegate{OpenSystemTool("resmon.exe","资源监视器");});
+        pillMenu.Items.Add(new ToolStripSeparator());
+        pillMenu.Items.Add("管理监控项…",null,delegate{OpenSettings(2);});
+        pillMenu.Items.Add("配置阈值…",null,delegate{OpenSettings(3);});
+        pillMenu.Items.Add("横条外观与位置…",null,delegate{OpenSettings(1);});
+        fullscreenTimer.Tick+=delegate{RefreshFullscreen();};
         tray.DoubleClick+=delegate{if(settings.TrayDoubleClick==1)ToggleVisibility();else OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
         // 采集线程若卡死在驱动调用上不会有任何完成事件，看门狗负责把界面从
@@ -149,20 +166,20 @@ internal sealed class MonitorBar : Form
     protected override bool ShowWithoutActivation{get{return true;}}
     protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x80;return p;}}
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(settings!=null)ApplyClickThrough(settings.ClickThrough);}
-    private Native.AppBarData Data(){return new Native.AppBarData{Size=Marshal.SizeOf(typeof(Native.AppBarData)),Window=Handle,Callback=callback,Edge=1};}
+    private Native.AppBarData Data(){return new Native.AppBarData{Size=Marshal.SizeOf(typeof(Native.AppBarData)),Window=Handle,Callback=callback,Edge=settings.DockEdge=="Bottom"?3u:1u};}
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);tray.Visible=settings.ShowTrayIcon||settings.ClickThrough;ApplyStartupSettings();
         // Discovery resolves persisted hardware IDs before measuring their labels.
-        Hide();BeginSample();
+        Hide();BeginSample();fullscreenTimer.Start();
         fallbackGraceChecks=3;
-        if(openSettingsOnStart)BeginInvoke((Action)OpenSettings);
+        if(openSettingsOnStart)BeginInvoke((Action)delegate{OpenSettings();});
     }
     private void SetFonts(float nextScale)
     {
         if(labelFont!=null)labelFont.Dispose();if(valueFont!=null)valueFont.Dispose();if(unitFont!=null)unitFont.Dispose();
         if(groupFont!=null)groupFont.Dispose();
-        float size=settings!=null&&settings.BarFontSize>=9?settings.BarFontSize:13.5f;
+        float size=StripRenderer.ValueFontDip(settings);
         string family=settings!=null&&!string.IsNullOrEmpty(settings.BarFont)?settings.BarFont:"Segoe UI";
         bool bold=settings!=null&&settings.BarFontBold;
         labelFont=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.5f)*nextScale,FontStyle.Regular,GraphicsUnit.Pixel);
@@ -207,7 +224,7 @@ internal sealed class MonitorBar : Form
     }
     private StripLayoutResult CalculateLayoutForBounds(AppSettings options,Rectangle bounds,float dpiScale)
     {
-        float size=options.BarFontSize>=9?options.BarFontSize:13.5f;
+        float size=StripRenderer.ValueFontDip(options);
         string family=!string.IsNullOrEmpty(options.BarFont)?options.BarFont:"Segoe UI";
         using(var context=CreateGraphics())
         using(var labels=new Font("Microsoft YaHei UI",Math.Max(8f,size-2.5f)*dpiScale,FontStyle.Regular,GraphicsUnit.Pixel))
@@ -220,10 +237,14 @@ internal sealed class MonitorBar : Form
             var ids=groups.Select(g=>g.Key).ToArray();
             var widths=groups.Select(g=>MeasureGroupWidth(context,g,titles,labels,values,units,dpiScale,options)).ToArray();
             // Leave at least one ordinary application row instead of reserving the whole display.
-            var area=Data();area.Bounds=new Native.Rect{Left=bounds.Left,Top=bounds.Top,Right=bounds.Right,Bottom=bounds.Top+(int)Math.Ceiling(36*dpiScale)};
+            bool bottom=options.DockEdge=="Bottom";
+            int height=(int)Math.Ceiling(StripLayout.SingleRowDip(options.BarDensity)*dpiScale);
+            var area=Data();area.Edge=bottom?3u:1u;
+            area.Bounds=DockBounds(bounds,height,bottom);
             Native.SHAppBarMessage(2,ref area);
-            int budget=bounds.Bottom-area.Bounds.Top-(int)Math.Ceiling(72*dpiScale);
-            var result=StripLayout.Create(ids,widths,area.Bounds.Right-area.Bounds.Left,budget,dpiScale);
+            int available=bottom?area.Bounds.Bottom-bounds.Top:bounds.Bottom-area.Bounds.Top;
+            int budget=available-(int)Math.Ceiling(72*dpiScale);
+            var result=StripLayout.Create(ids,widths,area.Bounds.Right-area.Bounds.Left,budget,dpiScale,options.BarAlign,options.BarDensity);
             pendingGroups=groups.ToDictionary(g=>g.Key,StringComparer.Ordinal);
             return result;
         }
@@ -259,8 +280,13 @@ internal sealed class MonitorBar : Form
     private string Signature(){return cachedSignature??(cachedSignature=string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l")+"|"+settings.BarFont+":"+settings.BarFontSize+":"+settings.BarFontBold+"|g:"+string.Join(",",StripLayout.OrderGroups(settings.GroupOrder)));}
     private void Register()
     {
-        var data=Data();if(Native.SHAppBarMessage(0,ref data)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册顶部停靠栏。请在普通交互桌面会话中启动 SideStrip。");
+        var data=Data();if(Native.SHAppBarMessage(0,ref data)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册停靠栏。请在普通交互桌面会话中启动 SideStrip。");
         registered=true;PositionBar();
+    }
+    private static Native.Rect DockBounds(Rectangle bounds,int height,bool bottom)
+    {
+        return new Native.Rect{Left=bounds.Left,Right=bounds.Right,
+            Top=bottom?bounds.Bottom-height:bounds.Top,Bottom=bottom?bounds.Bottom:bounds.Top+height};
     }
     private void PositionBar()
     {
@@ -294,7 +320,7 @@ internal sealed class MonitorBar : Form
             {
                 Unregister();
                 var reg=Data();
-                if(Native.SHAppBarMessage(0,ref reg)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册顶部停靠栏。请在普通交互桌面会话中启动 SideStrip。");
+                if(Native.SHAppBarMessage(0,ref reg)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册停靠栏。请在普通交互桌面会话中启动 SideStrip。");
                 registered=true;
             }
             finally{positioning=false;}
@@ -306,47 +332,93 @@ internal sealed class MonitorBar : Form
             float dpi=target.DpiScale>0.1f?target.DpiScale:(Native.GetDpiForWindow(Handle)/96f);
             if(Math.Abs(scale-dpi)>0.001f)SetFonts(dpi);
             var next=CalculateLayoutForBounds(settings,target.Bounds,scale);
-            var data=Data();data.Bounds=new Native.Rect{Left=target.Bounds.Left,Top=target.Bounds.Top,Right=target.Bounds.Right,Bottom=target.Bounds.Top+next.Height};
-            Native.SHAppBarMessage(2,ref data);data.Bounds.Bottom=data.Bounds.Top+next.Height;
-            if(data.Bounds.Bottom>target.Bounds.Bottom-P(72))throw new ArgumentException("已选指标需要的高度超过可用屏幕，请减少指标或换用更宽的显示器。");
+            bool bottom=settings.DockEdge=="Bottom";
+            var data=Data();data.Bounds=DockBounds(target.Bounds,next.Height,bottom);
+            Native.SHAppBarMessage(2,ref data);
+            if(bottom)data.Bounds.Top=data.Bounds.Bottom-next.Height;else data.Bounds.Bottom=data.Bounds.Top+next.Height;
+            if(bottom?data.Bounds.Top<target.Bounds.Top+P(72):data.Bounds.Bottom>target.Bounds.Bottom-P(72))
+                throw new ArgumentException("已选指标需要的高度超过可用屏幕，请减少指标或换用更宽的显示器。");
             Native.SHAppBarMessage(3,ref data);var r=data.Bounds;
             if(r.Right-r.Left!=next.Width||r.Bottom-r.Top!=next.Height)throw new ArgumentException("Windows 分配的停靠空间发生变化，未能完整显示所有指标。请减少指标或更换显示器后重试。");
-            if(!Native.SetWindowPos(Handle,new IntPtr(fullscreen?-2:-1),r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,0x10))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法定位顶部停靠栏。");
+            var oldHover=hoveredId==null?null:Array.Find(layout.Cells,c=>c.Id==hoveredId);
+            var oldAnchor=oldHover==null?Rectangle.Empty:RectangleToScreen(oldHover.Bounds);
+            if(!Native.SetWindowPos(Handle,new IntPtr(fullscreen?1:-1),r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,0x10))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法定位停靠栏。");
+            if(monitorMoved||!activeMonitorBounds.Equals(target.Bounds))abnFullscreen=false;
             activeDeviceName=target.DeviceName;activeMonitorBounds=target.Bounds;
             var liveIds=new HashSet<string>(settings.MetricIds,StringComparer.Ordinal);
             foreach(var stale in valueReservations.Keys.Where(k=>!liveIds.Contains(k.Split('|')[0])).ToList())valueReservations.Remove(stale);
             layout=next;layoutGroups=pendingGroups??layoutGroups;layoutSignature=Signature();layoutError=null;
-            preferences.SetBounds(ClientSize.Width-P(64),P(4),P(28),P(28));more.SetBounds(ClientSize.Width-P(32),P(4),P(28),P(28));
-            preferences.ScaleFactor=more.ScaleFactor=scale;Invalidate();
+            int row,padY,padX,innerGap,groupGap,tools;
+            StripLayout.DensityMetrics(settings.BarDensity,out row,out padY,out padX,out innerGap,out groupGap,out tools);
+            int button=P(28), toolY=Math.Max(P(1),(P(StripLayout.SingleRowDip(settings.BarDensity))-button)/2);
+            preferences.SetBounds(ClientSize.Width-P(Math.Max(62,tools-4)),toolY,button,button);
+            more.SetBounds(ClientSize.Width-P(Math.Max(32,tools-36)),toolY,button,button);
+            preferences.ScaleFactor=more.ScaleFactor=scale;
+            if(hoveredId!=null)
+            {
+                var newHover=Array.Find(next.Cells,c=>c.Id==hoveredId);
+                if(newHover==null||oldAnchor!=RectangleToScreen(newHover.Bounds))HideHover();
+                else UpdateHoverSnapshot();
+            }
+            RefreshFullscreen();Invalidate();
         }
         finally{positioning=false;}
     }
+    private void RefreshFullscreen()
+    {
+        if(!registered||barHidden||closingRequested)return;
+        detectedFullscreen=FullscreenDetector.IsFullscreenOnMonitor(Handle,ownPid,activeMonitorBounds);
+        bool effectiveFullscreen=abnFullscreen||detectedFullscreen;
+        bool hide=effectiveFullscreen&&settings.AutoHideFullscreen;
+        if(effectiveFullscreen==fullscreen&&hide==hiddenByFullscreen)return;
+        if(effectiveFullscreen){HideHover();pillMenu.Close();}
+        uint flags=0x0010|0x0003; // SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+        if(hide)flags|=0x0080; // SWP_HIDEWINDOW
+        else if(hiddenByFullscreen)flags|=0x0040; // SWP_SHOWWINDOW
+        bool previousFullscreen=fullscreen,previousHidden=hiddenByFullscreen;
+        fullscreen=effectiveFullscreen;
+        hiddenByFullscreen=hide;
+        if(!Native.SetWindowPos(Handle,new IntPtr(effectiveFullscreen?1:-1),0,0,0,0,flags))
+        {
+            int error=Marshal.GetLastWin32Error();
+            fullscreen=previousFullscreen;hiddenByFullscreen=previousHidden;
+            throw new Win32Exception(error,"无法更新停靠栏的全屏避让状态。");
+        }
+    }
     private void Unregister(){if(!registered)return;registered=false;var data=Data();Native.SHAppBarMessage(1,ref data);}
+    private void ShowBar()
+    {
+        if(hiddenByFullscreen||Visible)return;
+        Show();
+        if(fullscreen&&!Native.SetWindowPos(Handle,new IntPtr(1),0,0,0,0,0x13))
+            throw new Win32Exception(Marshal.GetLastWin32Error(),"无法将停靠栏移到全屏窗口后方。");
+    }
     private void Reveal()
     {
         if(barHidden||closingRequested)return;
-        try{if(!registered)Register();else PositionBar();Show();}
+        try{if(!registered)Register();else PositionBar();ShowBar();}
         catch(Exception error){if(error is ArgumentException||error is InvalidOperationException||error is System.ComponentModel.Win32Exception){layoutError=error.Message;Unregister();Hide();OpenSettings();}else{throw;}}
     }
     private void ToggleVisibility()
     {
+        HideHover();pillMenu.Close();
         barHidden=!barHidden;
-        if(barHidden){Unregister();Hide();visibilityItem.Text="显示监控栏";if(!tray.Visible){tray.Visible=true;tray.ShowBalloonTip(3000,"SideStrip","横条已隐藏，可从托盘菜单恢复。",ToolTipIcon.Info);}}
+        if(barHidden){Unregister();Hide();abnFullscreen=false;visibilityItem.Text="显示监控栏";if(!tray.Visible){tray.Visible=true;tray.ShowBalloonTip(3000,"SideStrip","横条已隐藏，可从托盘菜单恢复。",ToolTipIcon.Info);}}
         else{Reveal();visibilityItem.Text="隐藏监控栏";if(!settings.ShowTrayIcon&&!settings.ClickThrough)tray.Visible=false;}
         if(barHidden){thresholdTracker.Reset();thresholdLevels.Clear();RefreshRender();}
         BeginSample();UpdateSettings();
     }
-    public void OpenSettings()
+    public void OpenSettings(int initialPage=-1)
     {
         if(closingRequested)return;
         // Dock first: Windows moves existing windows when the work area changes.
         if(discovering&&!registered){openSettingsOnStart=true;return;}
         openSettingsOnStart=false;
-        if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.Activate();return;}
+        if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.SelectPage(initialPage);settingsForm.Activate();return;}
         DisplayTarget target;bool fallback;
         DisplayMonitors.Resolve(settings,out target,out fallback);
         var screen=DisplayMonitors.ScreenFor(target);
-        settingsForm=new SettingsForm(screen,settings,CatalogueForSettings(),StatusMessage(),ApplySettings,RequestDiscovery,trayMenu,PreviewLayout);
+        settingsForm=new SettingsForm(screen,settings,CatalogueForSettings(),StatusMessage(),ApplySettings,RequestDiscovery,trayMenu,PreviewLayout,initialPage);
         settingsForm.FormClosed+=delegate{
             // 窗口位置随关闭写回配置：这是唯一不需要“应用”的持久化项。
             if(settingsForm!=null&&!settingsForm.IsDisposed)
@@ -354,7 +426,7 @@ internal sealed class MonitorBar : Form
                 settings.WindowX=settingsForm.Location.X;settings.WindowY=settingsForm.Location.Y;
                 try{settings.Save();}catch(Exception){}
             }
-            settingsForm=null;BeginSample();};settingsForm.Show(this);settingsForm.Activate();BeginSample();UpdateSettings();
+            settingsForm=null;BeginSample();};settingsForm.Show();settingsForm.Activate();BeginSample();UpdateSettings();
     }
     private MetricInfo[] CatalogueForSettings()
     {
@@ -377,7 +449,7 @@ internal sealed class MonitorBar : Form
         if((DateTime.UtcNow-discoveryStartedUtc).TotalSeconds<=45)return;
         discovering=false;discoveryWatchdog.Stop();
         samplingError="硬件发现超时：设备或驱动在 45 秒内未响应。检查连接后可点“刷新设备与指标”重试。";
-        RefreshRender();UpdateSettings();
+        RefreshRender();UpdateHoverSnapshot();UpdateSettings();
     }
     private string PreviewLayout(AppSettings draft)
     {
@@ -388,7 +460,7 @@ internal sealed class MonitorBar : Form
             if(!DisplayMonitors.TryResolveExplicit(draft,out target)||target==null)
                 throw new ArgumentException("所选显示器已断开。");
             var preview=CalculateLayoutForBounds(draft,target.Bounds,target.DpiScale);
-            return "预计 "+preview.RowCount+" 行 · "+(8+28*preview.RowCount)+" DIP 高（"+preview.Height+" px）";
+            return "预计 "+preview.RowCount+" 行 · "+StripLayout.HeightDip(preview.RowCount,draft.BarDensity)+" DIP 高（"+preview.Height+" px）";
         }
         catch(ArgumentException error){return error.Message;}
     }
@@ -412,42 +484,48 @@ internal sealed class MonitorBar : Form
             throw new ArgumentException("所选显示器已断开，请重新选择。");
         float targetScale=target.DpiScale>0.1f?target.DpiScale:scale;
         CalculateLayoutForBounds(next,target.Bounds,targetScale);
-        var previous=settings;Rectangle previousBounds=Bounds;bool wasRegistered=registered;
+        var previous=settings;Rectangle previousBounds=Bounds;bool wasRegistered=registered;float previousScale=scale;
         string previousActiveDevice=activeDeviceName;Rectangle previousMonitorBounds=activeMonitorBounds;
         bool monitorChanged=!string.Equals(activeDeviceName,target.DeviceName,StringComparison.OrdinalIgnoreCase)
             ||previous.MonitorId!=next.MonitorId||previous.MonitorPath!=next.MonitorPath;
         try
         {
-            if(monitorChanged)Unregister();settings=next.Copy();cachedSignature=null;UpdateColors();SetFonts(targetScale);ApplySystemSettings(previous.AutoStart!=next.AutoStart);
+            HideHover();
+            if(monitorChanged||previous.DockEdge!=next.DockEdge)Unregister();settings=next.Copy();cachedSignature=null;UpdateColors();SetFonts(targetScale);ApplySystemSettings(previous.AutoStart!=next.AutoStart);
             if(monitorChanged)
             {
                 activeDeviceName="";
-                Bounds=new Rectangle(target.Bounds.Left,target.Bounds.Top,target.Bounds.Width,(int)Math.Ceiling(36*targetScale));
+                abnFullscreen=false;
+                var seed=DockBounds(target.Bounds,(int)Math.Ceiling(StripLayout.SingleRowDip(settings.BarDensity)*targetScale),
+                    settings.DockEdge=="Bottom");
+                Bounds=Rectangle.FromLTRB(seed.Left,seed.Top,seed.Right,seed.Bottom);
             }
             inFallback=fallback;if(!fallback)fallbackNotified=false;
-            if(!barHidden){if(!registered)Register();else PositionBar();Show();}
+            if(!barHidden){if(!registered)Register();else PositionBar();ShowBar();}
             next.Save();
         }
-        catch(ArgumentException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
-        catch(IOException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
-        catch(UnauthorizedAccessException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
-        catch(Win32Exception){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
-        catch(InvalidOperationException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
+        catch(ArgumentException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds,previousScale);throw;}
+        catch(IOException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds,previousScale);throw;}
+        catch(UnauthorizedAccessException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds,previousScale);throw;}
+        catch(Win32Exception){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds,previousScale);throw;}
+        catch(InvalidOperationException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds,previousScale);throw;}
         if(samplingError!=null)retryRevision++;
         samplingError=null;layoutError=null;revision++;current.Clear();cachedSignature=null;
         thresholdTracker.Reset();thresholdLevels.Clear();lastRenderFingerprint=null;
         RefreshRender();BeginSample();
     }
-    private void RestoreSettings(AppSettings previous,Rectangle previousBounds,bool wasRegistered,string prevDevice,Rectangle prevMonitorBounds)
+    private void RestoreSettings(AppSettings previous,Rectangle previousBounds,bool wasRegistered,string prevDevice,Rectangle prevMonitorBounds,float previousScale)
     {
         bool autoStartChanged=settings.AutoStart!=previous.AutoStart;
         Unregister();settings=previous;cachedSignature=null;Bounds=previousBounds;activeDeviceName=prevDevice;activeMonitorBounds=prevMonitorBounds;UpdateColors();
         try{ApplySystemSettings(autoStartChanged);}catch(Exception){}
-        if(wasRegistered){Register();Show();}else Hide();
+        SetFonts(previousScale);
+        if(wasRegistered){Register();ShowBar();}else Hide();
     }
     private void ApplySystemSettings(bool applyAutoStart)
     {
         tray.Visible=settings.ShowTrayIcon||settings.ClickThrough;
+        Opacity=Math.Max(0.6,Math.Min(1.0,settings.BarOpacity/100.0));
         ApplyClickThrough(settings.ClickThrough);
         if(applyAutoStart)ApplyAutoStart(settings.AutoStart);
     }
@@ -458,6 +536,7 @@ internal sealed class MonitorBar : Form
     }
     private void ApplyClickThrough(bool enabled)
     {
+        if(enabled){HideHover();pillMenu.Close();}
         if(!IsHandleCreated)return;
         int style=Native.GetWindowLong(Handle,-20);
         int next=enabled?(style|0x20):(style&~0x20);
@@ -537,7 +616,8 @@ internal sealed class MonitorBar : Form
         }
         preferences.Colors=more.Colors=colors;preferences.BackColor=more.BackColor=colors.Bar;
         trayMenu.BackColor=colors.Surface;trayMenu.ForeColor=colors.Ink;trayMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
-        preferences.Invalidate();more.Invalidate();Invalidate();
+        pillMenu.BackColor=colors.Surface;pillMenu.ForeColor=colors.Ink;pillMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
+        preferences.Invalidate();more.Invalidate();Invalidate();UpdateHoverSnapshot();
         visibilityItem.Text=barHidden?"显示监控栏":"隐藏监控栏";
         clickThroughItem.Text=settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透";
     }
@@ -683,9 +763,11 @@ internal sealed class MonitorBar : Form
                     thresholdLevels[id]=thresholdTracker.Evaluate(id,value,threshold,settings.ThresholdHoldSec,sample.Ticks);
                 }
         }
+        RefreshFullscreen();
         bool needsWidth=RefreshRender();
         if(!barHidden&&(!registered||layout==null||needsWidth||Signature()!=layoutSignature))Reveal();
-        if(openSettingsOnStart&&!discovering)BeginInvoke((Action)OpenSettings);
+        UpdateHoverSnapshot();
+        if(openSettingsOnStart&&!discovering)BeginInvoke((Action)delegate{OpenSettings();});
         UpdateTrayText("SideStrip · "+settings.MetricIds.Length+" 项 · "+(layout==null?"等待布局":layout.RowCount+" 行"));
         UpdateSettings();
     }
@@ -812,7 +894,7 @@ internal sealed class MonitorBar : Form
         else if(message.Msg==callback)
         {
             if(message.WParam.ToInt32()==1&&!positioning)Reveal();
-            if(message.WParam.ToInt32()==2){fullscreen=message.LParam!=IntPtr.Zero;Native.SetWindowPos(Handle,new IntPtr(fullscreen?1:-1),0,0,0,0,0x13);}
+            if(message.WParam.ToInt32()==2){abnFullscreen=message.LParam!=IntPtr.Zero;RefreshFullscreen();}
         }
         else if(message.Msg==taskbarCreated&&registered){registered=false;Register();}
         else if(message.Msg==0x7E)ScheduleDisplayReconcile(350);
@@ -829,7 +911,7 @@ internal sealed class MonitorBar : Form
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        closingRequested=true;worker.CancelAsync();wake.Set();Unregister();tray.Visible=false;
+        closingRequested=true;HideHover();pillMenu.Close();fullscreenTimer.Stop();worker.CancelAsync();wake.Set();Unregister();tray.Visible=false;
         if(settingsForm!=null&&!settingsForm.IsDisposed)settingsForm.ForceClose();
         if(worker.IsBusy&&e.CloseReason!=CloseReason.WindowsShutDown){e.Cancel=true;Hide();}
         base.OnFormClosing(e);
@@ -840,7 +922,7 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;
             if(displaySettingsChanged!=null){SystemEvents.DisplaySettingsChanged-=displaySettingsChanged;displaySettingsChanged=null;}
-            displayTimer.Dispose();discoveryWatchdog.Dispose();Unregister();worker.CancelAsync();wake.Set();
+            hoverPopover.Dispose();pillMenu.Dispose();fullscreenTimer.Dispose();displayTimer.Dispose();discoveryWatchdog.Dispose();Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
             tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();if(groupFont!=null)groupFont.Dispose();
         }
@@ -858,30 +940,73 @@ internal sealed class MonitorBar : Form
             var cell=layout.Cells[i];BarGroup group;
             if(!layoutGroups.TryGetValue(cell.Id,out group))continue;
             StripRenderer.DrawGroup(g,cell.Bounds,group.Key,group.Title,group.Items,settings,current,
-                colors,groupFont,labelFont,valueFont,unitFont,scale,group.Key==hoverKey,samplingError!=null,ValueColor);
+                colors,groupFont,labelFont,valueFont,unitFont,scale,group.Key==hoverKey,samplingError!=null,ValueColor,valueReservations);
         }
-        g.DrawLine(Ui.PenOf(colors.Line,1f),0,Height-1,Width,Height-1);
+        int edge=settings.DockEdge=="Bottom"?0:Height-1;
+        g.DrawLine(Ui.PenOf(colors.Line,1f),0,edge,Width,edge);
+    }
+    private void UpdateHoverSnapshot()
+    {
+        if(hoverPopover.Visible&&hoveredId!=null)
+        {
+            BarGroup group=layoutGroups[hoveredId];
+            hoverPopover.UpdateSnapshot(HoverGroupSnapshot.Create(group.Key,group.Title,group.Items,
+                settings,current,thresholdLevels,samplingError),colors);
+        }
+    }
+    private void HideHover()
+    {
+        hoverPopover.HideCard();
+        if(hoveredId!=null){hoveredId=null;Cursor=Cursors.Default;Invalidate();}
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        base.OnMouseMove(e);if(layout==null)return;EnsureGroups();
-        var cell=layout.Cells.FirstOrDefault(c=>c.Bounds.Contains(e.Location));string id=cell==null?null:cell.Id;
-        if(id==hoveredId)return;hoveredId=id;Invalidate();
-        if(id==null){tip.SetToolTip(this,null);return;}
-        BarGroup group;
-        if(!layoutGroups.TryGetValue(id,out group)){tip.SetToolTip(this,null);return;}
-        var lines=new List<string>();
-        foreach(var item in group.Items)
-        {
-            MetricInfo live;string text=current.TryGetValue(item.Id,out live)?MetricCatalog.Format(live,settings.StyleFor(item.Id)):"—";
-            lines.Add(item.Name+"  "+text);
-        }
-        tip.SetToolTip(this,group.Title+"\n"+string.Join("\n",lines));
+        base.OnMouseMove(e);
+        if(layout==null||settings.ClickThrough||fullscreen||pillMenu.Visible)return;
+        var cell=layout.Cells.FirstOrDefault(c=>c.Bounds.Contains(e.Location));
+        string id=cell==null?null:cell.Id;
+        if(id==hoveredId)return;
+        if(cell==null){HideHover();return;}
+        hoveredId=id;
+        Cursor=settings.PillClickAction=="None"?Cursors.Default:Cursors.Hand;
+        BarGroup group=layoutGroups[id];
+        hoverPopover.UpdateSnapshot(HoverGroupSnapshot.Create(group.Key,group.Title,group.Items,
+            settings,current,thresholdLevels,samplingError),colors);
+        hoverPopover.ShowNear(RectangleToScreen(cell.Bounds),activeMonitorBounds,settings.DockEdge=="Bottom",scale);
+        Invalidate();
     }
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        if(hoveredId!=null){hoveredId=null;tip.SetToolTip(this,null);Invalidate();}
+        HideHover();
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        var cell=settings.ClickThrough||layout==null?null:layout.Cells.FirstOrDefault(c=>c.Bounds.Contains(e.Location));
+        pressedPillId=cell==null?null:cell.Id;
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        string id=pressedPillId;pressedPillId=null;
+        if(settings.ClickThrough||fullscreen||id==null||layout==null||!layout.Cells.Any(c=>c.Id==id&&c.Bounds.Contains(e.Location)))return;
+        if(e.Button==MouseButtons.Right)
+        {
+            HideHover();pillMenu.Show(this,e.Location,settings.DockEdge=="Bottom"
+                ?ToolStripDropDownDirection.AboveRight:ToolStripDropDownDirection.BelowRight);
+        }
+        else if(e.Button==MouseButtons.Left&&settings.PillClickAction!="None")
+        {
+            HideHover();
+            if(settings.PillClickAction=="TaskManager")OpenSystemTool("taskmgr.exe","任务管理器");
+            else OpenSettings(2);
+        }
+    }
+    private void OpenSystemTool(string executable,string label)
+    {
+        try{using(var process=Process.Start(new ProcessStartInfo(executable){UseShellExecute=true})){}}
+        catch(Win32Exception error){tray.ShowBalloonTip(4000,"SideStrip","无法打开"+label+"："+error.Message,ToolTipIcon.Error);}
     }
     private static Icon CreateTrayIcon(Color color)
     {

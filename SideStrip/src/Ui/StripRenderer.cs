@@ -7,29 +7,103 @@ using System.Windows.Forms;
 // Shared capsule measurement and drawing for both the live MonitorBar and StripPreview.
 internal static class StripRenderer
 {
-    private const TextFormatFlags TextFlags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
+    private const TextFormatFlags TextFlags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
 
     public static int TextWidth(IDeviceContext context, string text, Font font)
     {
-        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         return context == null ? TextRenderer.MeasureText(text, font, Size.Empty, flags).Width :
             TextRenderer.MeasureText(context, text, font, Size.Empty, flags).Width;
     }
 
+    internal static float ValueFontDip(AppSettings options)
+    {
+        float size = options.BarFontSize;
+        if (!options.ShowMicroBars) return size;
+        // Keep the maximum font size above the meter at each density.
+        if (options.BarDensity == "Compact") return Math.Min(size, 18f);
+        if (options.BarDensity == "Standard") return Math.Min(size, 22f);
+        return size;
+    }
+
     private static int R(float value) { return (int)Math.Round(value); }
+
+    private struct ValueLayout
+    {
+        public string Number, Unit;
+        public int NumberWidth, UnitGap, UnitWidth;
+        public int Width { get { return NumberWidth + UnitGap + UnitWidth; } }
+    }
+
+    private struct ItemLayout
+    {
+        public string Prefix;
+        public int PrefixWidth, PrefixGap, SlotWidth;
+        public MetricInfo Live;
+        public ValueLayout Value;
+        public int Width { get { return PrefixWidth + PrefixGap + SlotWidth; } }
+    }
+
+    private static ValueLayout MeasureValue(IDeviceContext context, string text, string metricUnit,
+        Font valueFont, Font unitFont, float scale)
+    {
+        string number = text, unit = "";
+        if (metricUnit != "s") MetricCatalog.SplitValue(text, out number, out unit);
+        return new ValueLayout {
+            Number = number, Unit = unit, NumberWidth = TextWidth(context, number, valueFont),
+            UnitGap = unit.Length == 0 || unit == "%" || unit == "°C" ? 0 : R(2.5f * scale),
+            UnitWidth = unit.Length == 0 ? 0 : TextWidth(context, unit, unitFont)
+        };
+    }
 
     public static int MeasureFormattedText(IDeviceContext context, string text, string metricUnit, Font valueFont, Font unitFont, float scale)
     {
-        if (text == "—" || metricUnit == "s") return TextWidth(context, text, valueFont);
-        string number, unit;
-        MetricCatalog.SplitValue(text, out number, out unit);
-        int width = TextWidth(context, number, valueFont);
-        if (unit.Length != 0)
+        return MeasureValue(context, text, metricUnit, valueFont, unitFont, scale).Width;
+    }
+
+    private static ItemLayout ComputeItemLayout(IDeviceContext context, string groupKey, MetricInfo item,
+        AppSettings options, IDictionary<string, MetricInfo> current, IDictionary<string, string> valueReservations,
+        bool mutateReservations, Font labelFont, Font valueFont, Font unitFont, float scale)
+    {
+        var style = options.StyleFor(item.Id);
+        string prefix = StripLayout.GroupPrefix(groupKey, item, style);
+        MetricInfo live;
+        if (current == null) live = item;
+        else current.TryGetValue(item.Id, out live);
+        string text = live == null ? "—" : MetricCatalog.Format(live, style);
+        var value = MeasureValue(context, text, item.Unit, valueFont, unitFont, scale);
+        int reservedWidth = MeasureFormattedText(context, MetricCatalog.Reserve(item, style), item.Unit, valueFont, unitFont, scale);
+        if (valueReservations != null)
         {
-            int gap = (unit == "%" || unit == "°C") ? 0 : R(2.5f * scale);
-            width += gap + TextWidth(context, unit, unitFont);
+            string key = style.Decimals < 0 ? item.Id : item.Id + "|precision:" + style.Decimals;
+            string reserved;
+            if (valueReservations.TryGetValue(key, out reserved))
+                reservedWidth = Math.Max(reservedWidth, MeasureFormattedText(context, reserved, item.Unit, valueFont, unitFont, scale));
+            // Grow only when a reading exceeds its reserved slot.
+            if (mutateReservations && value.Width > reservedWidth) valueReservations[key] = text;
         }
-        return width;
+        return new ItemLayout {
+            Prefix = prefix, PrefixWidth = prefix.Length == 0 ? 0 : TextWidth(context, prefix, labelFont),
+            PrefixGap = prefix.Length == 0 ? 0 : R(3.5f * scale),
+            SlotWidth = Math.Max(reservedWidth, value.Width), Live = live, Value = value
+        };
+    }
+
+    private static int TitleX(float scale) { return R(8 * scale) + Math.Max(2, R(2.5f * scale)) + R(5 * scale); }
+
+    internal static int[] MeasureItemPositions(IDeviceContext context, string groupKey, string groupTitle,
+        IList<MetricInfo> items, AppSettings options, IDictionary<string, MetricInfo> current,
+        IDictionary<string, string> valueReservations, Font titleFont, Font labelFont, Font valueFont, Font unitFont, float scale)
+    {
+        var positions = new int[items.Count];
+        int x = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
+        for (int i = 0; i < items.Count; i++)
+        {
+            positions[i] = x;
+            x += ComputeItemLayout(context, groupKey, items[i], options, current, valueReservations,
+                false, labelFont, valueFont, unitFont, scale).Width + R(8 * scale);
+        }
+        return positions;
     }
 
     public static int MeasureGroup(
@@ -48,57 +122,14 @@ internal static class StripRenderer
         float scale,
         IDictionary<string, int> allocatedValueWidths = null)
     {
-        int barW = Math.Max(2, R(2.5f * scale));
-        int width = R(8 * scale) + barW + R(5 * scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
+        int width = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
         for (int i = 0; i < items.Count; i++)
         {
-            if (i > 0) width += R(8 * scale);
-            var item = items[i];
-            var style = options.StyleFor(item.Id);
-            string prefix = StripLayout.GroupPrefix(groupKey, item, style);
-            if (prefix.Length != 0) width += TextWidth(context, prefix, labelFont) + R(3.5f * scale);
-
-            string reserveKey = style.Decimals < 0 ? item.Id : item.Id + "|precision:" + style.Decimals;
-            int valueWidth;
-            MetricInfo live = null;
-            string liveText = null;
-            if (current != null)
-            {
-                if (current.TryGetValue(item.Id, out live))
-                {
-                    liveText = MetricCatalog.Format(live, style);
-                    valueWidth = MeasureFormattedText(context, liveText, item.Unit, valueFont, unitFont, scale);
-                }
-                else
-                {
-                    valueWidth = MeasureFormattedText(context, MetricCatalog.Reserve(item, style), item.Unit, valueFont, unitFont, scale);
-                }
-            }
-            else
-            {
-                if (item.Value.HasValue || !string.IsNullOrEmpty(item.TextValue))
-                {
-                    liveText = MetricCatalog.Format(item, style);
-                    valueWidth = MeasureFormattedText(context, liveText, item.Unit, valueFont, unitFont, scale);
-                }
-                else
-                {
-                    valueWidth = MeasureFormattedText(context, MetricCatalog.Reserve(item, style), item.Unit, valueFont, unitFont, scale);
-                }
-            }
-
-            if (valueReservations != null)
-            {
-                string reserved;
-                if (valueReservations.TryGetValue(reserveKey, out reserved))
-                    valueWidth = Math.Max(valueWidth, MeasureFormattedText(context, reserved, item.Unit, valueFont, unitFont, scale));
-                if (liveText != null && mutateReservations)
-                    valueReservations[reserveKey] = liveText;
-            }
-            if (allocatedValueWidths != null) allocatedValueWidths[item.Id] = valueWidth;
-            width += valueWidth;
+            var entry = ComputeItemLayout(context, groupKey, items[i], options, current, valueReservations,
+                mutateReservations, labelFont, valueFont, unitFont, scale);
+            if (allocatedValueWidths != null) allocatedValueWidths[items[i].Id] = entry.SlotWidth;
+            width += entry.Width + R(8 * scale);
         }
-        width += R(8 * scale);
         return width;
     }
 
@@ -118,7 +149,8 @@ internal static class StripRenderer
         float scale,
         bool hovered,
         bool samplingError,
-        Func<string, MetricInfo, Color> valueColorFor)
+        Func<string, MetricInfo, Color> valueColorFor,
+        IDictionary<string, string> valueReservations = null)
     {
         float padY = Math.Max(1.5f, 2f * scale);
         var slab = new RectangleF(bounds.X + 0.5f, bounds.Y + padY, Math.Max(2f, bounds.Width - 1f), Math.Max(4f, bounds.Height - 2f * padY));
@@ -141,9 +173,7 @@ internal static class StripRenderer
             Ui.Stroke(g, Color.FromArgb(14, 15, 23, 42), new RectangleF(slab.X + 0.5f, slab.Y + 1f, slab.Width - 1f, slab.Height), radius, 1f);
         }
 
-        Color fill = hovered ? colors.PillHover : colors.Pill;
-        if (hasCrit) fill = Ui.Blend(fill, colors.Critical, colors.Dark ? 0.14f : 0.06f);
-        else if (hasWarn) fill = Ui.Blend(fill, colors.Warn, colors.Dark ? 0.12f : 0.05f);
+        Color fill = colors.PillFill(hovered, hasCrit ? ThresholdLevel.Critical : hasWarn ? ThresholdLevel.Warn : ThresholdLevel.Normal);
         Ui.Fill(g, fill, slab, radius);
 
         Color border = hasCrit ? Ui.Blend(colors.Critical, colors.PillBorder, 0.45f)
@@ -159,52 +189,42 @@ internal static class StripRenderer
         Color accentBar = hasCrit ? colors.Critical : hasWarn ? colors.Warn : colors.GroupAccent(groupKey);
         Ui.Fill(g, accentBar, new RectangleF(barX, barY, barW, barH), barW / 2f);
 
-        int x = R(barX + barW + 5f * scale);
+        int x = bounds.X + TitleX(scale);
         int titleW = TextWidth(g, groupTitle, titleFont);
-        TextRenderer.DrawText(g, groupTitle, titleFont, new Rectangle(x, bounds.Y, titleW, bounds.Height), colors.Muted, TextFlags);
+        TextRenderer.DrawText(g, groupTitle, titleFont, new Rectangle(x, bounds.Y, titleW, bounds.Height), colors.Muted, fill, TextFlags);
         x += titleW + R(7 * scale);
 
         for (int i = 0; i < items.Count; i++)
         {
-            if (i > 0) x += R(8 * scale);
             var item = items[i];
-            var style = options.StyleFor(item.Id);
-            string prefix = StripLayout.GroupPrefix(groupKey, item, style);
-            if (prefix.Length != 0)
-            {
-                int prefixW = TextWidth(g, prefix, labelFont);
-                TextRenderer.DrawText(g, prefix, labelFont, new Rectangle(x, bounds.Y, prefixW, bounds.Height), colors.Muted, TextFlags);
-                x += prefixW + R(3.5f * scale);
-            }
+            var entry = ComputeItemLayout(g, groupKey, item, options, current, valueReservations,
+                false, labelFont, valueFont, unitFont, scale);
+            var value = entry.Value;
+            var live = entry.Live;
+            int itemRight = x + entry.Width;
+            bool microBar = options.ShowMicroBars && item.Unit == "%" && live != null && live.Value.HasValue && !samplingError;
+            int textY = bounds.Y - (microBar ? R(scale) : 0);
+            if (entry.PrefixWidth > 0)
+                TextRenderer.DrawText(g, entry.Prefix, labelFont, new Rectangle(x, textY, entry.PrefixWidth, bounds.Height), colors.Muted, fill, TextFlags);
 
-            MetricInfo live;
-            if (current == null) live = item;
-            else if (!current.TryGetValue(item.Id, out live)) live = null;
-            string text = live != null ? MetricCatalog.Format(live, style) : "—";
-            Color valueColor = samplingError ? colors.Warning : (text == "—" ? colors.Muted : valueColorFor(item.Id, live));
+            Color valueColor = samplingError ? colors.Warning : value.Number == "—" ? colors.Muted : valueColorFor(item.Id, live);
+            int valueX = itemRight - value.Width;
+            TextRenderer.DrawText(g, value.Number, valueFont, new Rectangle(valueX, textY, value.NumberWidth, bounds.Height), valueColor, fill, TextFlags);
+            if (value.UnitWidth > 0)
+                TextRenderer.DrawText(g, value.Unit, unitFont,
+                    new Rectangle(valueX + value.NumberWidth + value.UnitGap, textY, value.UnitWidth, bounds.Height), colors.Muted, fill, TextFlags);
 
-            if (samplingError || text == "—" || item.Unit == "s")
+            if (microBar)
             {
-                int w = TextWidth(g, text, valueFont);
-                TextRenderer.DrawText(g, text, valueFont, new Rectangle(x, bounds.Y, w, bounds.Height), valueColor, TextFlags);
-                x += w;
+                float height = Math.Max(1.5f, 2f * scale), y = slab.Bottom - Math.Max(2.5f, 3.5f * scale);
+                Color track = Ui.Blend(colors.Line, fill, colors.Dark ? 0.35f : 0.45f);
+                Color progress = valueColor == colors.Critical || valueColor == colors.Warn ? valueColor
+                    : Ui.Blend(colors.GroupAccent(groupKey), fill, colors.Dark ? 0.15f : 0.22f);
+                Ui.Fill(g, track, new RectangleF(x, y, entry.Width, height), height / 2f);
+                float width = (float)(Math.Max(0, Math.Min(100, live.Value.Value)) / 100.0 * entry.Width);
+                if (width > 0) Ui.Fill(g, progress, new RectangleF(x, y, width, height), height / 2f);
             }
-            else
-            {
-                string number, unit;
-                MetricCatalog.SplitValue(text, out number, out unit);
-                int numW = TextWidth(g, number, valueFont);
-                TextRenderer.DrawText(g, number, valueFont, new Rectangle(x, bounds.Y, numW, bounds.Height), valueColor, TextFlags);
-                x += numW;
-                if (unit.Length != 0)
-                {
-                    int uGap = (unit == "%" || unit == "°C") ? 0 : R(2.5f * scale);
-                    x += uGap;
-                    int unitW = TextWidth(g, unit, unitFont);
-                    TextRenderer.DrawText(g, unit, unitFont, new Rectangle(x, bounds.Y, unitW, bounds.Height), colors.Muted, TextFlags);
-                    x += unitW;
-                }
-            }
+            x = itemRight + R(8 * scale);
         }
     }
 }
@@ -279,10 +299,10 @@ internal sealed class StripPreview : Control
         return list;
     }
 
-    private float ValueSize { get { float size = draft.BarFontSize >= 9 ? draft.BarFontSize : 13.5f; return size * dpiScale; } }
-    private float LabelSize { get { float size = draft.BarFontSize >= 9 ? draft.BarFontSize : 13.5f; return Math.Max(8f, size - 2.5f) * dpiScale; } }
-    private float UnitSize { get { float size = draft.BarFontSize >= 9 ? draft.BarFontSize : 13.5f; return Math.Max(7f, size - 3f) * dpiScale; } }
-    private float GroupSize { get { float size = draft.BarFontSize >= 9 ? draft.BarFontSize : 13.5f; return Math.Max(8f, size - 2f) * dpiScale; } }
+    private float ValueSize { get { return StripRenderer.ValueFontDip(draft) * dpiScale; } }
+    private float LabelSize { get { return Math.Max(8f, StripRenderer.ValueFontDip(draft) - 2.5f) * dpiScale; } }
+    private float UnitSize { get { return Math.Max(7f, StripRenderer.ValueFontDip(draft) - 3f) * dpiScale; } }
+    private float GroupSize { get { return Math.Max(8f, StripRenderer.ValueFontDip(draft) - 2f) * dpiScale; } }
     private string ValueFamily { get { return string.IsNullOrEmpty(draft.BarFont) ? "Segoe UI" : draft.BarFont; } }
     private FontStyle ValueStyle { get { return draft.BarFontBold ? FontStyle.Bold : FontStyle.Regular; } }
 
@@ -310,7 +330,7 @@ internal sealed class StripPreview : Control
                         draft, null, null, false, titles, labels, values, units, dpiScale);
                 }
             }
-            layout = StripLayout.Create(keys, widths, targetWidth, 5000, dpiScale);
+            layout = StripLayout.Create(keys, widths, targetWidth, 5000, dpiScale, draft.BarAlign, draft.BarDensity);
         }
         catch (ArgumentException error) { failure = error.Message; }
         UpdateHeight(); Invalidate();
@@ -376,17 +396,15 @@ internal sealed class StripPreview : Control
         Ui.Fill(g, Colors.Track, card, bezelRadius);
 
         int barH = Math.Min(Height, Math.Max(1, (int)Math.Round(layout.Height * factor)));
-        int offsetY = Math.Max(0, (Height - barH) / 2);
+        bool dockBottom = draft.DockEdge == "Bottom";
+        int offsetY = dockBottom ? Height - barH : 0;
         var state = g.Save();
         using (var clipPath = Ui.Round(card, bezelRadius))
         {
             g.SetClip(clipPath);
             g.FillRectangle(Ui.BrushOf(Colors.Bar), 0f, offsetY, Width, barH);
-            if (offsetY > 0)
-            {
-                g.DrawLine(Ui.PenOf(Colors.Line, 1f), 0, offsetY, Width, offsetY);
-                g.DrawLine(Ui.PenOf(Colors.Line, 1f), 0, offsetY + barH, Width, offsetY + barH);
-            }
+            int edgeY = dockBottom ? offsetY : offsetY + barH - 1;
+            g.DrawLine(Ui.PenOf(Colors.Line, 1f), 0, edgeY, Width, edgeY);
             var groups = Groups();
             float drawScale = dpiScale * factor;
             for (int i = 0; i < layout.Cells.Length; i++)
@@ -401,7 +419,7 @@ internal sealed class StripPreview : Control
                 StripRenderer.DrawGroup(g, scaled, group.Key, group.Title, group.Items, draft, null,
                     Colors, groupTitleFont, labelFont, valueFont, unitFont, drawScale, false, false, ThresholdColor);
             }
-            int icon = (int)Math.Round(16 * drawScale), insetY = offsetY + (int)Math.Round(9 * drawScale);
+            int icon = (int)Math.Round(16 * drawScale), insetY = offsetY + (int)Math.Round((StripLayout.SingleRowDip(draft.BarDensity) - 16) * drawScale / 2f);
             Ui.Icon(g, "settings", Colors.Muted, Width - (int)Math.Round(56 * drawScale), insetY, icon);
             Ui.Icon(g, "more", Colors.Muted, Width - (int)Math.Round(26 * drawScale), insetY, icon);
             g.Restore(state);

@@ -73,13 +73,21 @@ internal sealed class Palette
             Hover = Color.FromArgb(237, 243, 255),
             Selected = Color.FromArgb(227, 238, 255),
             SwitchOff = Color.FromArgb(199, 207, 217),
-            Warning = Color.FromArgb(199, 106, 0),
-            Warn = Color.FromArgb(199, 106, 0),
-            Critical = Color.FromArgb(213, 43, 43),
+            Warning = Color.FromArgb(151, 73, 0),
+            Warn = Color.FromArgb(151, 73, 0),
+            Critical = Color.FromArgb(182, 34, 34),
             Success = Color.FromArgb(13, 138, 88),
             CardBorder = Color.FromArgb(228, 232, 240),
             Track = Color.FromArgb(234, 239, 245)
         };
+    }
+
+    public Color PillFill(bool hovered, ThresholdLevel severity)
+    {
+        Color fill = hovered ? PillHover : Pill;
+        if (severity == ThresholdLevel.Critical) return Ui.Blend(fill, Critical, Dark ? 0.065f : 0.06f);
+        if (severity == ThresholdLevel.Warn) return Ui.Blend(fill, Warn, Dark ? 0.065f : 0.05f);
+        return fill;
     }
 
     public Color GroupAccent(string key)

@@ -3,7 +3,48 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
+
+internal static class FullscreenDetector
+{
+    public static bool IsFullscreenOnMonitor(IntPtr barHandle, int ownPid, Rectangle monitorBounds)
+    {
+        IntPtr window = Native.GetForegroundWindow();
+        if (window == IntPtr.Zero || window == barHandle) return false;
+        uint pid;
+        if (Native.GetWindowThreadProcessId(window, out pid) == 0 || pid == (uint)ownPid) return false;
+        var className = new StringBuilder(256);
+        if (Native.GetClassName(window, className, className.Capacity) == 0) return false;
+        Native.Rect rect;
+        if (!Native.GetWindowRect(window, out rect)) return false;
+        Native.Rect frame;
+        if (Native.DwmGetWindowAttribute(window, 9, out frame, Marshal.SizeOf(typeof(Native.Rect))) == 0)
+            rect = frame;
+        return IsFullscreenRect(Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom),
+            monitorBounds, Native.GetWindowLong(window, -16), className.ToString());
+    }
+
+    public static bool IsFullscreenRect(Rectangle windowRect, Rectangle monitorBounds, int windowStyle, string className)
+    {
+        switch (className)
+        {
+            case "Progman":
+            case "WorkerW":
+            case "Shell_TrayWnd":
+            case "Shell_SecondaryTrayWnd":
+            case "NotifyIconOverflowWindow":
+            case "MultitaskingViewFrame":
+            case "Shell_InputSwitchTopLevelWindow":
+                return false;
+        }
+        const int caption = 0x00C00000, thickFrame = 0x00040000;
+        return monitorBounds.Width > 0 && monitorBounds.Height > 0
+            && windowRect.Left <= monitorBounds.Left + 2 && windowRect.Top <= monitorBounds.Top + 2
+            && windowRect.Right >= monitorBounds.Right - 2 && windowRect.Bottom >= monitorBounds.Bottom - 2
+            && ((windowStyle & caption) != caption || (windowStyle & thickFrame) == 0);
+    }
+}
 
 internal sealed class DisplayTarget
 {

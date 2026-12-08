@@ -34,6 +34,13 @@ internal sealed class AppSettings
     public string BarFont { get; set; }
     public float BarFontSize { get; set; }
     public bool BarFontBold { get; set; }
+    public string DockEdge { get; set; }
+    public string BarAlign { get; set; }
+    public string BarDensity { get; set; }
+    public int BarOpacity { get; set; }
+    public bool ShowMicroBars { get; set; }
+    public string PillClickAction { get; set; }
+    public bool AutoHideFullscreen { get; set; }
     public bool AutoStart { get; set; }
     public bool ShowTrayIcon { get; set; }
     public int TrayDoubleClick { get; set; }
@@ -56,6 +63,8 @@ internal sealed class AppSettings
     public AppSettings()
     {
         Theme="Light";Accent="Apple";BarFont="Segoe UI";BarFontSize=13.5f;BarFontBold=false;
+        DockEdge="Top";BarAlign="Left";BarDensity="Standard";BarOpacity=100;
+        ShowMicroBars=true;PillClickAction="TaskManager";AutoHideFullscreen=true;
         AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;
         Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
         MonitorId="";MonitorPath="";MonitorName="";GpuId="";IntervalMs=1000;
@@ -80,6 +89,12 @@ internal sealed class AppSettings
         if(Accent!="Apple"&&Accent!="Claude")throw new ArgumentException("配色必须是 Apple 或 Claude。");
         if(string.IsNullOrWhiteSpace(BarFont)||BarFont.Length>80||BarFont.Any(char.IsControl))throw new ArgumentException("横条数值字体名称无效。");
         if(BarFontSize<9||BarFontSize>24)throw new ArgumentException("横条数值字号必须在 9 到 24 之间。");
+        if(DockEdge!="Top"&&DockEdge!="Bottom")throw new ArgumentException("横条只能停靠在顶部或底部。");
+        if(BarAlign!="Left"&&BarAlign!="Center"&&BarAlign!="Spread")throw new ArgumentException("横条对齐方式无效。");
+        if(BarDensity!="Compact"&&BarDensity!="Standard"&&BarDensity!="Comfortable")throw new ArgumentException("横条密度无效。");
+        if(BarOpacity<60||BarOpacity>100)throw new ArgumentException("横条不透明度必须在 60 到 100 之间。");
+        if(PillClickAction!="TaskManager"&&PillClickAction!="Settings"&&PillClickAction!="None")
+            throw new ArgumentException("指标组点击动作无效。");
         if(TrayDoubleClick<0||TrayDoubleClick>1)throw new ArgumentException("托盘双击动作无效。");
         if(ClickThrough&&!ShowTrayIcon)throw new ArgumentException("开启鼠标穿透时必须保留托盘图标，否则无法关闭穿透。");
         if(MonitorId==null)MonitorId="";
@@ -126,6 +141,13 @@ internal sealed class AppSettings
         var fields=serializer.Deserialize<Dictionary<string,object>>(json);
         if(fields==null)throw new InvalidDataException("SideStrip 设置文件为空。");
         var settings=serializer.Deserialize<AppSettings>(json);
+        if(!fields.ContainsKey("DockEdge"))settings.DockEdge="Top";
+        if(!fields.ContainsKey("BarAlign"))settings.BarAlign="Left";
+        if(!fields.ContainsKey("BarDensity"))settings.BarDensity="Standard";
+        if(!fields.ContainsKey("BarOpacity"))settings.BarOpacity=100;
+        if(!fields.ContainsKey("ShowMicroBars"))settings.ShowMicroBars=true;
+        if(!fields.ContainsKey("PillClickAction"))settings.PillClickAction="TaskManager";
+        if(!fields.ContainsKey("AutoHideFullscreen"))settings.AutoHideFullscreen=true;
         if(!fields.ContainsKey("MetricIds"))
         {
             var ids=new List<string>();

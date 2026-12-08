@@ -81,7 +81,7 @@ internal sealed partial class SettingsForm : Form
     private bool redirectingSelection;
 
     public SettingsForm(Screen screen, AppSettings current, MetricInfo[] metrics, string message,
-        Action<AppSettings> applySettings, Action requestDiscovery, ContextMenuStrip monitorMenu, Func<AppSettings, string> previewLayout = null)
+        Action<AppSettings> applySettings, Action requestDiscovery, ContextMenuStrip monitorMenu, Func<AppSettings, string> previewLayout = null, int initialPage = -1)
     {
         original = current.Copy(); draft = current.Copy(); selectedIds = new List<string>(current.MetricIds);
         apply = applySettings; this.requestDiscovery = requestDiscovery; this.monitorMenu = monitorMenu; this.previewLayout = previewLayout;
@@ -234,7 +234,7 @@ internal sealed partial class SettingsForm : Form
         gpu.SelectionChangeCommitted += delegate { if (initialized) Changed(); };
         Resize += delegate { if (initialized) Arrange(); };
 
-        initialized = true; RefreshGroupPicker(); Arrange(); ShowPage(); ApplyPalette(); UpdateMetrics(metrics, message, false); UpdatePreview(); UpdateStatus();
+        initialized = true; RefreshGroupPicker(); Arrange(); if (initialPage < 0) ShowPage(); else SelectPage(initialPage); ApplyPalette(); UpdateMetrics(metrics, message, false); UpdatePreview(); UpdateStatus();
     }
 
     private int P(float value) { return (int)Math.Round(value * scale); }
