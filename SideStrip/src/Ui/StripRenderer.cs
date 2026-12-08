@@ -203,6 +203,8 @@ internal static class StripRenderer
             var value = entry.Value;
             var live = entry.Live;
             int itemRight = x + entry.Width;
+            int maxContentRight = bounds.Right - R(6 * scale);
+            if (itemRight > maxContentRight) itemRight = Math.Max(x + entry.PrefixWidth + entry.PrefixGap + value.Width, maxContentRight);
             bool microBar = options.ShowMicroBars && item.Unit == "%" && live != null && live.Value.HasValue && !samplingError;
             int textY = bounds.Y - (microBar ? R(scale) : 0);
             if (entry.PrefixWidth > 0)

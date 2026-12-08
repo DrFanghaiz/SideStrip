@@ -289,7 +289,24 @@ internal static class SettingsV24Checks
         double value = 30;
         foreach (var metric in metrics)
         {
-            metric.Value = value; metric.Status = "可读"; value += 1.7;
+            metric.Status = "可读";
+            if (metric.Id == "DASH.HOST") metric.TextValue = "WORKSTATION";
+            else if (metric.Id == "DASH.Time") metric.TextValue = "14:28:05";
+            else if (metric.Id == "DASH.IP") metric.TextValue = "192.168.1.24";
+            else if (metric.Id == "DASH.Uptime") metric.Value = 12300;
+            else if (metric.Id == "CPU.Load") metric.Value = 37;
+            else if (metric.Id == "CPU.CoreMax") metric.Value = 54;
+            else if (metric.Id == "CPU.Temp") metric.Value = 52;
+            else if (metric.Id == "CPU.Clock") metric.Value = 4250;
+            else if (metric.Id == "GPU.Load") metric.Value = 61;
+            else if (metric.Id == "GPU.Temp") metric.Value = 68;
+            else if (metric.Id == "GPU.VRAM") metric.Value = 7.8;
+            else if (metric.Id == "MEM.Load") metric.Value = 48;
+            else if (metric.Id == "DISK.Read") metric.Value = 12.4 * 1048576;
+            else if (metric.Id == "DISK.Write") metric.Value = 4.2 * 1048576;
+            else if (metric.Id == "NET.Down") metric.Value = 3.6 * 1048576;
+            else if (metric.Id == "NET.Up") metric.Value = 420 * 1024;
+            else { metric.Value = value; value += 1.7; }
         }
         var form = new SettingsForm(screen, settings, metrics, "", apply ?? delegate { }, delegate { }, null, null, page);
         form.Show(); Application.DoEvents();

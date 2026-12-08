@@ -428,11 +428,14 @@ internal sealed partial class SettingsForm
         cy += barRowH;
         int orderButton = ctrlH;
         int chipX = pad + P(84), buttonsW = 2 * orderButton + P(6);
+        int stripW = Math.Max(1, inner - pad - chipX - buttonsW - P(8));
         groupLabel.SetBounds(pad, cy, P(80), barRowH);
-        groupStrip.SetBounds(chipX, cy + P(6), Math.Max(1, inner - pad - chipX - buttonsW - P(8)), P(50));
+        groupStrip.SetBounds(chipX, cy + P(5), stripW, P(24));
+        int stripH = Math.Max(P(24), groupStrip.ContentHeight + P(2));
+        groupStrip.SetBounds(chipX, cy + P(5), stripW, stripH);
         groupUp.SetBounds(inner - pad - buttonsW, cy + barMid, orderButton, ctrlH);
         groupDown.SetBounds(groupUp.Right + P(6), cy + barMid, orderButton, ctrlH);
-        styleCard.SetBounds(m, styleY, inner, cy + Math.Max(barRowH, groupStrip.ContentHeight + P(10)) + P(8));
+        styleCard.SetBounds(m, styleY, inner, cy + Math.Max(barRowH, stripH + P(10)) + P(10));
 
         // 阈值页
         int thTop = contentTop, thHintH = P(18);
