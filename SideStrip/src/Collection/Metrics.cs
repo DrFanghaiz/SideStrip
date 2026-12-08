@@ -5,9 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -26,7 +23,7 @@ internal static class MetricCatalog
 {
     private static readonly HashSet<string> CommonIds=new HashSet<string>(Common().Select(m=>m.Id),StringComparer.Ordinal);
     private static readonly MetricInfo[] LiteDefinitions=BuildLite();
-    private static readonly HashSet<string> LiteIds=new HashSet<string>(LiteDefinitions.Select(m=>m.Id),StringComparer.Ordinal);
+    private static readonly Dictionary<string,MetricInfo> LiteById=LiteDefinitions.ToDictionary(m=>m.Id,StringComparer.Ordinal);
     private static readonly Dictionary<string,LiteBinding> LiteBindingTable=BuildLiteBindings();
     private static readonly Dictionary<string,string> LiteByLegacy=BuildLiteByLegacy();
     private static readonly string[] DefaultLiteIdList={
@@ -113,7 +110,7 @@ internal static class MetricCatalog
         for(int i=0;i<LiteDefinitions.Length;i++)result[i]=LiteDefinitions[i].Copy();
         return result;
     }
-    public static bool IsLite(string id){return LiteIds.Contains(id);}
+    public static bool IsLite(string id){return LiteById.ContainsKey(id);}
     public static string LiteLegacyId(string id)
     {
         LiteBinding binding;
@@ -156,7 +153,7 @@ internal static class MetricCatalog
         }
         if(binding.Special=="ip")
         {
-            string address=FirstActiveIPv4();
+            string address=NetworkSampler.FirstActiveIPv4();
             if(address.Length==0){item.Value=null;item.Status="未检测到活动 IPv4";}
             else{item.TextValue=address;item.Status="可读";}
             return item;
@@ -207,51 +204,51 @@ internal static class MetricCatalog
         item.Source=string.IsNullOrEmpty(sensor.Source)?definition.Source:sensor.Source;
         return item;
     }
+    public static void ResolveLiteItems(Dictionary<string,MetricInfo> items,HardwareReading devices,string[] selected)
+    {
+        if(selected==null)
+        {
+            foreach(var lite in LiteDefinitions)items[lite.Id]=ResolveLite(lite,items,devices);
+            return;
+        }
+        foreach(string id in selected)
+        {
+            MetricInfo lite;
+            if(LiteById.TryGetValue(id,out lite))items[id]=ResolveLite(lite,items,devices);
+        }
+    }
     private static SensorReading FindLiteSensor(LiteBinding binding,HardwareReading devices)
     {
         if(devices==null||devices.Sensors==null)return null;
-        var candidates=devices.Sensors.Where(s=>binding.Groups.Contains(s.Group,StringComparer.Ordinal)&&
-            (binding.SensorTypes.Length==0||binding.SensorTypes.Contains(s.SensorType,StringComparer.Ordinal))&&
-            !binding.Exclude.Any(x=>(s.Name??"").IndexOf(x,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
-        if(candidates.Length==0)return null;
-        SensorReading firstNamed=null;
-        foreach(string name in binding.Names)
+        SensorReading named=null,readable=null,fallback=null;
+        int namedRank=int.MaxValue,readableRank=int.MaxValue;
+        foreach(var sensor in devices.Sensors)
         {
-            foreach(var sensor in candidates)
+            if(Array.IndexOf(binding.Groups,sensor.Group)<0||
+                (binding.SensorTypes.Length!=0&&Array.IndexOf(binding.SensorTypes,sensor.SensorType)<0))continue;
+            if(sensor.Group=="GPU"&&devices.ActiveGpuId!=null&&sensor.HardwareId!=devices.ActiveGpuId)continue;
+            string sensorName=sensor.Name??"";
+            bool excluded=false;
+            foreach(string term in binding.Exclude)
+                if(sensorName.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0){excluded=true;break;}
+            if(excluded)continue;
+
+            for(int i=0;i<binding.Names.Length;i++)
             {
-                bool match=binding.NameContains?(sensor.Name??"").IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0:
-                    string.Equals(sensor.Name,name,StringComparison.OrdinalIgnoreCase);
-                if(!match)continue;
-                if(sensor.Value.HasValue)return sensor;
-                if(firstNamed==null)firstNamed=sensor;
+                string name=binding.Names[i];
+                bool matches=binding.NameContains?sensorName.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0:
+                    string.Equals(sensorName,name,StringComparison.OrdinalIgnoreCase);
+                if(!matches)continue;
+                if(i<namedRank){named=sensor;namedRank=i;}
+                if(sensor.Value.HasValue&&i<readableRank){readable=sensor;readableRank=i;}
+                break;
             }
+            if(readableRank==0)return readable;
+            if(binding.Fallback&&sensorName.IndexOf(binding.FallbackContains,StringComparison.OrdinalIgnoreCase)>=0&&
+                (fallback==null||(!fallback.Value.HasValue&&sensor.Value.HasValue)))
+                fallback=sensor;
         }
-        if(firstNamed!=null)return firstNamed;
-        if(!binding.Fallback)return null;
-        var fallback=string.IsNullOrEmpty(binding.FallbackContains)?candidates:
-            candidates.Where(s=>(s.Name??"").IndexOf(binding.FallbackContains,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
-        return fallback.FirstOrDefault(s=>s.Value.HasValue)??fallback.FirstOrDefault();
-    }
-    private static string FirstActiveIPv4()
-    {
-        string fallback=null;
-        try
-        {
-            foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if(adapter.OperationalStatus!=OperationalStatus.Up||adapter.NetworkInterfaceType==NetworkInterfaceType.Loopback)continue;
-                foreach(var unicast in adapter.GetIPProperties().UnicastAddresses)
-                {
-                    if(unicast.Address.AddressFamily!=AddressFamily.InterNetwork||IPAddress.IsLoopback(unicast.Address))continue;
-                    string text=unicast.Address.ToString();
-                    if(text.StartsWith("169.254.",StringComparison.Ordinal)){if(fallback==null)fallback=text;continue;}
-                    return text;
-                }
-            }
-        }
-        catch(NetworkInformationException) { }
-        catch(PlatformNotSupportedException) { }
-        return fallback??"";
+        return readable??named??fallback;
     }
     private static Dictionary<string,LiteBinding> BuildLiteBindings()
     {
@@ -309,35 +306,71 @@ internal static class MetricCatalog
     {return new MetricInfo{Id=id,Name=id,ShortName="未找到指标",Group="暂不可用",Status="设备未检测到或尚未刷新指标库"};}
     public static MetricInfo[] Hardware(HardwareReading reading)
     {
-        var result=new List<MetricInfo>();
+        var groupHardwareIds=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+        var duplicateIds=new Dictionary<Tuple<string,string,string>,List<string>>();
+        foreach(var sensor in reading.Sensors)
+        {
+            HashSet<string> hardwareIds;
+            if(!groupHardwareIds.TryGetValue(sensor.Group,out hardwareIds))
+                groupHardwareIds.Add(sensor.Group,hardwareIds=new HashSet<string>(StringComparer.Ordinal));
+            hardwareIds.Add(sensor.HardwareId);
+            var key=Tuple.Create(sensor.HardwareId,sensor.Name,sensor.Unit);
+            List<string> ids;
+            if(!duplicateIds.TryGetValue(key,out ids))duplicateIds.Add(key,ids=new List<string>());
+            ids.Add(sensor.Id);
+        }
+
+        var hardwareRanks=new Dictionary<string,Dictionary<string,int>>(StringComparer.Ordinal);
+        foreach(var group in groupHardwareIds)
+        {
+            if(group.Value.Count==1&&group.Key!="Network")continue;
+            int rank=0;
+            var ranks=new Dictionary<string,int>(StringComparer.Ordinal);
+            foreach(string id in group.Value.OrderBy(id=>id,StringComparer.Ordinal))ranks.Add(id,++rank);
+            hardwareRanks.Add(group.Key,ranks);
+        }
+        var duplicateRanks=new Dictionary<Tuple<string,string,string>,Dictionary<string,int>>();
+        foreach(var entry in duplicateIds)
+        {
+            if(entry.Value.Count<2)continue;
+            entry.Value.Sort(StringComparer.Ordinal);
+            var ranks=new Dictionary<string,int>(StringComparer.Ordinal);
+            for(int i=0;i<entry.Value.Count;i++)
+                if(!ranks.ContainsKey(entry.Value[i]))ranks.Add(entry.Value[i],i+1);
+            duplicateRanks.Add(entry.Key,ranks);
+        }
+
+        var result=new List<MetricInfo>(reading.Sensors.Length);
         foreach(var sensor in reading.Sensors)
         {
             string group=GroupName(sensor.Group);
             string prefix=sensor.Group=="CPU"?"CPU ":sensor.Group=="GPU"?"GPU ":sensor.Group=="Storage"?"盘 ":"";
             string shortName=CompactName(sensor.Name);
             if(prefix.Length!=0&&!shortName.StartsWith(prefix.Trim(),StringComparison.OrdinalIgnoreCase))shortName=prefix+shortName;
-            var peers=reading.Sensors.Where(s=>s.Group==sensor.Group)
-                .Select(s=>s.HardwareId).Distinct(StringComparer.Ordinal).OrderBy(id=>id,StringComparer.Ordinal).ToArray();
-            if(peers.Length>1||sensor.Group=="Network")
+            Dictionary<string,int> ranks;
+            if(hardwareRanks.TryGetValue(sensor.Group,out ranks))
             {
                 string family=sensor.Group=="Network"?"网":sensor.Group=="Storage"?"盘":group;
                 string detail=shortName.StartsWith(family,StringComparison.Ordinal)?shortName.Substring(family.Length).TrimStart():" "+shortName;
-                shortName=family+(Array.IndexOf(peers,sensor.HardwareId)+1)+detail;
+                shortName=family+ranks[sensor.HardwareId]+detail;
             }
-            var duplicates=reading.Sensors.Where(s=>s.HardwareId==sensor.HardwareId&&s.Name==sensor.Name&&s.Unit==sensor.Unit)
-                .Select(s=>s.Id).OrderBy(id=>id,StringComparer.Ordinal).ToArray();
-            if(duplicates.Length>1)shortName+=(Array.IndexOf(duplicates,sensor.Id)+1).ToString(CultureInfo.InvariantCulture);
+            if(duplicateRanks.TryGetValue(Tuple.Create(sensor.HardwareId,sensor.Name,sensor.Unit),out ranks))
+                shortName+=ranks[sensor.Id].ToString(CultureInfo.InvariantCulture);
             result.Add(new MetricInfo{Id="lhm:"+sensor.Id,Name=sensor.Name,ShortName=shortName,Group=group,Device=sensor.HardwareName,
                 DeviceId=sensor.HardwareId,Unit=sensor.Unit,Value=sensor.Value.HasValue?(double?)sensor.Value.Value:null,
                 Status=sensor.Status,SourceGroup=sensor.Group,Source=sensor.Source});
         }
         return result.ToArray();
     }
+    private static readonly Regex CoreName=new Regex(@"^CPU Core #(\d+)(?: Thread #(\d+)|( Distance to TjMax))?$",RegexOptions.Compiled);
+    private static readonly Regex EngineName=new Regex(@"^D3D (Compute|Security|Timer|True Audio|Video JPEG|Video Decode|Video Codec) (\d+)$",RegexOptions.Compiled);
+    private static readonly Regex ReserveDigits=new Regex(@"\d+(?:\.\d+)?",RegexOptions.Compiled);
+
     private static string CompactName(string name)
     {
-        var core=Regex.Match(name,@"^CPU Core #(\d+)(?: Thread #(\d+)|( Distance to TjMax))?$");
+        var core=CoreName.Match(name);
         if(core.Success)return "CPU核"+core.Groups[1].Value+(core.Groups[2].Success?"线程"+core.Groups[2].Value:core.Groups[3].Success?"距温限":"");
-        var engine=Regex.Match(name,@"^D3D (Compute|Security|Timer|True Audio|Video JPEG|Video Decode|Video Codec) (\d+)$");
+        var engine=EngineName.Match(name);
         if(engine.Success)
         {
             string kind=engine.Groups[1].Value;
@@ -463,7 +496,11 @@ internal static class MetricCatalog
     {
         string sample=Reserve(metric);
         if(style.Decimals<0||metric.Unit=="s")return sample;
-        return Regex.Replace(sample,@"\d+(?:\.\d+)?",m=>m.Value.Split('.')[0]+(style.Decimals==0?"":"."+new string('0',style.Decimals)),RegexOptions.None);
+        string fraction=style.Decimals==0?"":"."+new string('0',style.Decimals);
+        return ReserveDigits.Replace(sample,m=>{
+            int dot=m.Value.IndexOf('.');
+            return (dot<0?m.Value:m.Value.Substring(0,dot))+fraction;
+        });
     }
 }
 
@@ -471,16 +508,19 @@ internal static class MetricCatalog
 // 原子写入（tmp → 主文件）并保留 .bak 备份，跨日自动开新桶，节流落盘。
 internal sealed class DailyTraffic
 {
-    private static readonly string FilePath=Path.Combine(
+    private static readonly string DefaultPath=Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SideStrip","traffic.json");
-    private static readonly string BackupPath=FilePath+".bak";
-    private static readonly string TempPath=FilePath+".tmp";
+    private readonly string filePath,backupPath,tempPath;
     private readonly Dictionary<string,double[]> history=new Dictionary<string,double[]>(StringComparer.Ordinal);
     private string day;
     private long lastSave;
     private bool dirty;
 
-    public DailyTraffic(){day=Today();Load();}
+    public DailyTraffic(string path)
+    {
+        filePath=path??DefaultPath;backupPath=filePath+".bak";tempPath=filePath+".tmp";
+        day=Today();Load();
+    }
 
     private static string Today(){return DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
 
@@ -488,7 +528,7 @@ internal sealed class DailyTraffic
     {
         try
         {
-            string json=TryRead(FilePath)??TryRead(BackupPath);
+            string json=TryRead(filePath)??TryRead(backupPath);
             if(json==null)return;
             var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
             object raw;
@@ -551,12 +591,12 @@ internal sealed class DailyTraffic
                 historyMap[pair.Key]=new Dictionary<string,object>{{"up",(long)pair.Value[0]},{"down",(long)pair.Value[1]}};
             var root=new Dictionary<string,object>{{"history",historyMap}};
             string json=new JavaScriptSerializer().Serialize(root);
-            string directory=Path.GetDirectoryName(FilePath);
+            string directory=Path.GetDirectoryName(filePath);
             if(!string.IsNullOrEmpty(directory))Directory.CreateDirectory(directory);
-            File.WriteAllText(TempPath,json,new UTF8Encoding(false));
-            if(File.Exists(FilePath)){try{File.Copy(FilePath,BackupPath,true);}catch(IOException){}}
-            if(File.Exists(FilePath))File.Delete(FilePath);
-            File.Move(TempPath,FilePath);
+            File.WriteAllText(tempPath,json,new UTF8Encoding(false));
+            if(File.Exists(filePath)){try{File.Copy(filePath,backupPath,true);}catch(IOException){}}
+            if(File.Exists(filePath))File.Delete(filePath);
+            File.Move(tempPath,filePath);
             dirty=false;
         }
         catch(IOException){}catch(UnauthorizedAccessException){}
@@ -566,13 +606,32 @@ internal sealed class DailyTraffic
 internal sealed class SystemMetrics : IDisposable
 {
     private ulong idle,kernel,user;
-    private long lastTick;
+    private long lastTick,lastProcessTick;
     private double previousProcessCpu;
-    private Dictionary<string,long[]> network=new Dictionary<string,long[]>();
+    private readonly NetworkSampler network=new NetworkSampler();
     private readonly Process process=Process.GetCurrentProcess();
-    private readonly DailyTraffic traffic=new DailyTraffic();
+    private readonly DailyTraffic traffic;
+    private static readonly string[] NoIds=new string[0];
+    public SystemMetrics() : this(null) {}
+    internal SystemMetrics(string trafficPath) { traffic=new DailyTraffic(trafficPath); }
     public MetricInfo[] Read(string[] selected,bool discover)
+    {return Read(selected,discover,false,"Physical","");}
+    public MetricInfo[] Read(string[] selected,bool discover,bool settingsOpen,string networkMode,string networkAdapterId)
     {
+        bool full=discover||settingsOpen;
+        bool performance=full,application=full,batteryStatus=full,networkStatus=full,volumes=discover;
+        if(!discover)
+            foreach(string id in selected??NoIds)
+            {
+                if(id.StartsWith("memory.commit",StringComparison.Ordinal)||id=="memory.cache"||
+                    id.StartsWith("memory.kernel_",StringComparison.Ordinal)||id=="system.processes"||
+                    id=="system.threads"||id=="system.handles")performance=true;
+                if(id.StartsWith("app.",StringComparison.Ordinal))application=true;
+                if(id.StartsWith("battery.",StringComparison.Ordinal)||id.StartsWith("BAT.",StringComparison.Ordinal))batteryStatus=true;
+                if(id.StartsWith("network.",StringComparison.Ordinal)||id.StartsWith("traffic.",StringComparison.Ordinal)||
+                    id.StartsWith("NET.",StringComparison.Ordinal)||id.StartsWith("DATA.",StringComparison.Ordinal))networkStatus=true;
+                if(id.StartsWith("volume:",StringComparison.Ordinal))volumes=true;
+            }
         var items=MetricCatalog.Common().ToDictionary(m=>m.Id,StringComparer.Ordinal);
         ulong nextIdle,nextKernel,nextUser;
         if(!Native.GetSystemTimes(out nextIdle,out nextKernel,out nextUser))throw new Win32Exception(Marshal.GetLastWin32Error(),"CPU采样失败。");
@@ -585,47 +644,51 @@ internal sealed class SystemMetrics : IDisposable
         Set(items,"memory.used",(memory.TotalPhysical-memory.AvailablePhysical)/1073741824.0);
         Set(items,"memory.available",memory.AvailablePhysical/1073741824.0);Set(items,"memory.total",memory.TotalPhysical/1073741824.0);
         Set(items,"memory.percent",100.0*(memory.TotalPhysical-memory.AvailablePhysical)/memory.TotalPhysical);
-        var perf=new Native.PerformanceInformation();perf.Size=(uint)Marshal.SizeOf(perf);
-        if(!Native.GetPerformanceInfo(ref perf,perf.Size))throw new Win32Exception(Marshal.GetLastWin32Error(),"系统性能信息采样失败。");
-        double page=perf.PageSize.ToUInt64();
-        Set(items,"memory.commit",perf.CommitTotal.ToUInt64()*page/1073741824.0);Set(items,"memory.commit_limit",perf.CommitLimit.ToUInt64()*page/1073741824.0);
-        Set(items,"memory.commit_percent",100.0*perf.CommitTotal.ToUInt64()/perf.CommitLimit.ToUInt64());
-        Set(items,"memory.cache",perf.SystemCache.ToUInt64()*page/1073741824.0);Set(items,"memory.kernel_paged",perf.KernelPaged.ToUInt64()*page/1048576.0);
-        Set(items,"memory.kernel_nonpaged",perf.KernelNonpaged.ToUInt64()*page/1048576.0);
-        Set(items,"system.processes",perf.ProcessCount);Set(items,"system.threads",perf.ThreadCount);Set(items,"system.handles",perf.HandleCount);
-        Set(items,"system.uptime",Native.GetTickCount64()/1000.0);Set(items,"system.logical_processors",Environment.ProcessorCount);
-        process.Refresh();double processCpu=process.TotalProcessorTime.TotalSeconds;
-        Set(items,"app.cpu",seconds==0?(double?)null:100*(processCpu-previousProcessCpu)/seconds/Environment.ProcessorCount);
-        previousProcessCpu=processCpu;Set(items,"app.memory",process.WorkingSet64/1048576.0);Set(items,"app.private",process.PrivateMemorySize64/1048576.0);
-        var power=SystemInformation.PowerStatus;
-        bool battery=(power.BatteryChargeStatus&BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryChargeStatus!=BatteryChargeStatus.Unknown;
-        Set(items,"battery.percent",battery&&power.BatteryLifePercent>=0&&power.BatteryLifePercent<=1?(double?)(100*power.BatteryLifePercent):null);
-        Set(items,"battery.remaining",battery&&power.BatteryLifeRemaining>=0?(double?)power.BatteryLifeRemaining:null);
-        if(!battery){items["battery.percent"].Status="未检测到电池";items["battery.remaining"].Status="未检测到电池";}
-        if(discover||selected.Any(id=>id.StartsWith("network.",StringComparison.Ordinal)||id.StartsWith("traffic.",StringComparison.Ordinal)))
+        if(performance)
         {
-            long received=0,sent=0;int readyAdapters=0;
-            var next=new Dictionary<string,long[]>();
-            foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if(adapter.OperationalStatus!=OperationalStatus.Up||(adapter.NetworkInterfaceType!=NetworkInterfaceType.Ethernet&&adapter.NetworkInterfaceType!=NetworkInterfaceType.Wireless80211))continue;
-                var stats=adapter.GetIPStatistics();long[] previous;
-                if(network.TryGetValue(adapter.Id,out previous)&&stats.BytesReceived>=previous[0]&&stats.BytesSent>=previous[1])
-                {received+=stats.BytesReceived-previous[0];sent+=stats.BytesSent-previous[1];readyAdapters++;}
-                next.Add(adapter.Id,new[]{stats.BytesReceived,stats.BytesSent});
-            }
-            Set(items,"network.download",seconds==0||readyAdapters==0?(double?)null:received/seconds);
-            Set(items,"network.upload",seconds==0||readyAdapters==0?(double?)null:sent/seconds);
+            var perf=new Native.PerformanceInformation();perf.Size=(uint)Marshal.SizeOf(perf);
+            if(!Native.GetPerformanceInfo(ref perf,perf.Size))throw new Win32Exception(Marshal.GetLastWin32Error(),"系统性能信息采样失败。");
+            double page=perf.PageSize.ToUInt64();
+            Set(items,"memory.commit",perf.CommitTotal.ToUInt64()*page/1073741824.0);Set(items,"memory.commit_limit",perf.CommitLimit.ToUInt64()*page/1073741824.0);
+            Set(items,"memory.commit_percent",100.0*perf.CommitTotal.ToUInt64()/perf.CommitLimit.ToUInt64());
+            Set(items,"memory.cache",perf.SystemCache.ToUInt64()*page/1073741824.0);Set(items,"memory.kernel_paged",perf.KernelPaged.ToUInt64()*page/1048576.0);
+            Set(items,"memory.kernel_nonpaged",perf.KernelNonpaged.ToUInt64()*page/1048576.0);
+            Set(items,"system.processes",perf.ProcessCount);Set(items,"system.threads",perf.ThreadCount);Set(items,"system.handles",perf.HandleCount);
+        }
+        Set(items,"system.uptime",Native.GetTickCount64()/1000.0);Set(items,"system.logical_processors",Environment.ProcessorCount);
+        if(application)
+        {
+            process.Refresh();double processCpu=process.TotalProcessorTime.TotalSeconds;
+            double processSeconds=lastProcessTick==0?0:(now-lastProcessTick)/(double)Stopwatch.Frequency;
+            Set(items,"app.cpu",processSeconds<=0?(double?)null:100*(processCpu-previousProcessCpu)/processSeconds/Environment.ProcessorCount);
+            lastProcessTick=now;previousProcessCpu=processCpu;
+            Set(items,"app.memory",process.WorkingSet64/1048576.0);Set(items,"app.private",process.PrivateMemorySize64/1048576.0);
+        }
+        else lastProcessTick=0;
+        if(batteryStatus)
+        {
+            var power=SystemInformation.PowerStatus;
+            bool battery=(power.BatteryChargeStatus&BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryChargeStatus!=BatteryChargeStatus.Unknown;
+            Set(items,"battery.percent",battery&&power.BatteryLifePercent>=0&&power.BatteryLifePercent<=1?(double?)(100*power.BatteryLifePercent):null);
+            Set(items,"battery.remaining",battery&&power.BatteryLifeRemaining>=0?(double?)power.BatteryLifeRemaining:null);
+            if(!battery){items["battery.percent"].Status="未检测到电池";items["battery.remaining"].Status="未检测到电池";}
+        }
+        if(networkStatus)
+        {
+            long received,sent;int activeCount;string status;
+            network.Sample(networkMode,networkAdapterId,out received,out sent,out activeCount,out status);
+            bool ready=seconds>0&&network.ReadyCount>0;
+            Set(items,"network.download",ready?(double?)(received/seconds):null);
+            Set(items,"network.upload",ready?(double?)(sent/seconds):null);
             if(received>0||sent>0)traffic.Add(sent,received);
             Set(items,"traffic.daily_up",traffic.UpGiB);
             Set(items,"traffic.daily_down",traffic.DownGiB);
-            items["traffic.daily_up"].Status="自本地零点累计；跨日自动归零（含虚拟网卡重复计数）";
+            items["traffic.daily_up"].Status="自本地零点累计；跨日自动归零；当前采样："+status;
             items["traffic.daily_down"].Status=items["traffic.daily_up"].Status;
-            string status=next.Count==0?"网卡未连接":"活动Ethernet/Wi-Fi合计；虚拟网卡可能重复计数";
-            items["network.download"].Status=items["network.upload"].Status=status;network=next;
+            items["network.download"].Status=items["network.upload"].Status=status;
         }
-        else network.Clear();
-        if(discover||selected.Any(id=>id.StartsWith("volume:",StringComparison.Ordinal)))
+        else network.Reset();
+        if(volumes)
         {
             foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed||d.DriveType==DriveType.Removable))
             {

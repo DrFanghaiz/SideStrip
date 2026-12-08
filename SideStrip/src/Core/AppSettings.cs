@@ -46,6 +46,9 @@ internal sealed class AppSettings
     public string MonitorPath { get; set; }
     public string MonitorName { get; set; }
     public string GpuId { get; set; }
+    public string NetworkMode { get; set; }
+    public string NetworkAdapterId { get; set; }
+    public int ThresholdHoldSec { get; set; }
     public int IntervalMs { get; set; }
     public string[] MetricIds { get; set; }
     public Dictionary<string,MetricStyle> MetricStyles { get; set; }
@@ -56,6 +59,7 @@ internal sealed class AppSettings
         AutoStart=false;ShowTrayIcon=true;TrayDoubleClick=0;ClickThrough=false;
         Thresholds=new Dictionary<string,MetricThreshold>(StringComparer.Ordinal);
         MonitorId="";MonitorPath="";MonitorName="";GpuId="";IntervalMs=1000;
+        NetworkMode="Physical";NetworkAdapterId="";ThresholdHoldSec=0;
         // New installations use the LiteMonitor-style catalogue. Existing
         // settings.json is read as-is; old ids remain valid and are not rewritten.
         MetricIds=MetricCatalog.DefaultLiteIds();
@@ -83,6 +87,14 @@ internal sealed class AppSettings
         if(MonitorName==null)MonitorName="";
         if(string.Equals(MonitorId,"auto",StringComparison.OrdinalIgnoreCase)){MonitorId="";MonitorPath="";MonitorName="";}
         if(GpuId==null)GpuId="";
+        if(string.IsNullOrEmpty(NetworkMode))NetworkMode="Physical";
+        if(NetworkMode!="Physical"&&NetworkMode!="All"&&NetworkMode!="Adapter")
+            throw new ArgumentException("网络采集模式无效。");
+        if(NetworkAdapterId==null)NetworkAdapterId="";
+        if(NetworkMode=="Adapter"&&string.IsNullOrWhiteSpace(NetworkAdapterId))
+            throw new ArgumentException("单网卡采集模式必须指定网卡。");
+        if(ThresholdHoldSec!=0&&ThresholdHoldSec!=3&&ThresholdHoldSec!=5&&ThresholdHoldSec!=10)
+            throw new ArgumentException("阈值持续时间必须是 0、3、5 或 10 秒。");
         if(GroupOrder==null)GroupOrder=(string[])StripLayout.CanonicalGroupOrder.Clone();
         if(Thresholds==null)throw new ArgumentException("阈值设置不能为空。");
         foreach(var entry in Thresholds)

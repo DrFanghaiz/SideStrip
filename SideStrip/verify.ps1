@@ -38,6 +38,13 @@ if ($Perf) {
         $suiteErrors++
         Write-Host "Settings performance probe failed: $($_.Exception.Message)"
     }
+    try {
+        $timings = & (Join-Path $perfDirectory 'sampling-bench.ps1') -Root $PSScriptRoot -Runtime $runtime -Out (Join-Path $perfDirectory 'perf-build')
+        Write-Host "Sampling performance probe: $timings"
+    } catch {
+        $suiteErrors++
+        Write-Host "Sampling performance probe failed: $($_.Exception.Message)"
+    }
 }
 
 $total = $passed + $failed + $skipped

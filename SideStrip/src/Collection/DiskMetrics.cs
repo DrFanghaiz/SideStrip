@@ -32,23 +32,51 @@ internal sealed class DiskMetrics : IDisposable
                 UIntPtr.Zero, out counter.Handle);
     }
 
-    public MetricInfo[] Read()
+    public MetricInfo[] Read() { return Read(null, true, true); }
+
+    public MetricInfo[] Read(string[] selected, bool discover, bool settingsOpen)
     {
+        bool full = discover || settingsOpen || selected == null;
+        var wanted = full ? null : new HashSet<string>[counters.Length];
+        var wantedInstances = full ? instances : new HashSet<string>(StringComparer.Ordinal);
+        if (!full)
+        {
+            foreach (string id in selected)
+            {
+                string diskId = MetricCatalog.LiteNeedsDisk(id) ? MetricCatalog.LiteLegacyId(id) : id;
+                if (!diskId.StartsWith("pdh:disk:", StringComparison.Ordinal)) continue;
+                int separator = diskId.LastIndexOf(':');
+                if (separator <= 9) continue;
+                string counterId = diskId.Substring(separator + 1);
+                for (int index = 0; index < counters.Length; index++)
+                {
+                    if (counters[index].Id != counterId) continue;
+                    string instance = Uri.UnescapeDataString(diskId.Substring(9, separator - 9));
+                    if (wanted[index] == null) wanted[index] = new HashSet<string>(StringComparer.Ordinal);
+                    wanted[index].Add(instance);
+                    wantedInstances.Add(instance);
+                    break;
+                }
+            }
+            if (wantedInstances.Count == 0) return new MetricInfo[0];
+        }
+
         uint collected = PdhCollectQueryData(query);
         var values = new Dictionary<string, FormattedValue>[counters.Length];
         var errors = new uint[counters.Length];
         for (int index = 0; index < counters.Length; index++)
         {
+            if (!full && wanted[index] == null) continue;
             Counter counter = counters[index];
             if (counter.AddStatus != 0 || collected != 0)
                 values[index] = new Dictionary<string, FormattedValue>(StringComparer.Ordinal);
             else
-                values[index] = ReadValues(counter.Handle, out errors[index]);
-            instances.UnionWith(values[index].Keys);
+                values[index] = ReadValues(counter.Handle, full ? null : wanted[index], out errors[index]);
+            if (full) instances.UnionWith(values[index].Keys);
         }
 
         var readings = new List<MetricInfo>();
-        foreach (string instance in instances.OrderBy(s => s, StringComparer.Ordinal))
+        foreach (string instance in wantedInstances.OrderBy(s => s, StringComparer.Ordinal))
         {
             bool total = instance == "_Total";
             string device = total ? "所有磁盘（Windows 合计）" : "磁盘 " + instance;
@@ -56,6 +84,7 @@ internal sealed class DiskMetrics : IDisposable
             string deviceId = "pdh:disk:" + Uri.EscapeDataString(instance);
             for (int index = 0; index < counters.Length; index++)
             {
+                if (!full && (wanted[index] == null || !wanted[index].Contains(instance))) continue;
                 Counter counter = counters[index];
                 FormattedValue raw;
                 double? value = null;
@@ -95,7 +124,7 @@ internal sealed class DiskMetrics : IDisposable
         return readings.ToArray();
     }
 
-    private static Dictionary<string, FormattedValue> ReadValues(IntPtr counter, out uint result)
+    private static Dictionary<string, FormattedValue> ReadValues(IntPtr counter, HashSet<string> wanted, out uint result)
     {
         var values = new Dictionary<string, FormattedValue>(StringComparer.Ordinal);
         uint bytes = 0, count;
@@ -110,7 +139,8 @@ internal sealed class DiskMetrics : IDisposable
             for (int index = 0; index < count; index++)
             {
                 var item = (FormattedItem)Marshal.PtrToStructure(IntPtr.Add(buffer, checked(index * stride)), typeof(FormattedItem));
-                values.Add(Marshal.PtrToStringUni(item.Name), item.Value);
+                string name = Marshal.PtrToStringUni(item.Name);
+                if (wanted == null || wanted.Contains(name)) values.Add(name, item.Value);
             }
         }
         finally { Marshal.FreeHGlobal(buffer); }

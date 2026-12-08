@@ -105,7 +105,9 @@ internal sealed class HardwareSensors : IDisposable
         finally { Configure(previous); }
     }
 
-    public HardwareReading Read()
+    public HardwareReading Read() { return Read(true, true); }
+
+    public HardwareReading Read(bool includeDetails, bool includeAllGpus)
     {
         var reading = new HardwareReading
         {
@@ -128,11 +130,18 @@ internal sealed class HardwareSensors : IDisposable
             reading.CpuName = cpuName = string.Join("；", cpus.Select(cpu => cpu.Name));
             reading.CpuId = cpuId = string.Join(";", cpus.Select(cpu => cpu.Identifier.ToString()));
         }
+        bool sampleGpu = groups.Contains("GPU");
+        var gpus = sampleGpu ? hardware.Where(h => GroupFor(h.HardwareType) == "GPU").ToArray() : new IHardware[0];
+        // Empty selection means the first GPU enumerated by LHM.
+        var active = string.IsNullOrEmpty(requestedGpuId) ? gpus.FirstOrDefault()
+            : gpus.FirstOrDefault(h => h.Identifier.ToString() == requestedGpuId);
         var sensors = new List<SensorReading>();
         foreach (var item in hardware)
         {
             // GPU discovery enables the CPU group, but unselected CPU is not sampled.
-            if (groups.Contains(GroupFor(item.HardwareType))) ReadHardware(item, sensors);
+            string group = GroupFor(item.HardwareType);
+            if (groups.Contains(group) && (group != "GPU" || includeAllGpus || item == active))
+                ReadHardware(item, sensors, includeDetails);
         }
         reading.Sensors = sensors.ToArray();
 
@@ -148,7 +157,7 @@ internal sealed class HardwareSensors : IDisposable
                 {
                     reading.CpuTemperature = temperature.Value;
                     reading.CpuTemperatureStatus = temperature.Name;
-                    reading.CpuTemperatureSource = SourceFor(cpu, temperature);
+                    reading.CpuTemperatureSource = includeDetails ? SourceFor(cpu, temperature) : "";
                 }
             }
             if (readableCpus > 1) reading.CpuTemperatureStatus += "（多颗 CPU 取最高）";
@@ -163,18 +172,16 @@ internal sealed class HardwareSensors : IDisposable
             }
         }
 
-        if (!groups.Contains("GPU")) return reading;
-        var gpus = hardware.Where(h => h.HardwareType == HardwareType.GpuAmd ||
-            h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuIntel).ToArray();
-        reading.GpuIds = gpus.Select(h => h.Identifier.ToString()).ToArray();
-        reading.GpuNames = gpus.Select(h => h.Name).ToArray();
+        if (!sampleGpu) return reading;
+        if (includeDetails)
+        {
+            reading.GpuIds = gpus.Select(h => h.Identifier.ToString()).ToArray();
+            reading.GpuNames = gpus.Select(h => h.Name).ToArray();
+        }
 
-        // Empty selection means the first GPU enumerated by LHM, not a multi-GPU sum.
-        // An explicit selection never silently switches to another GPU.
-        var active = string.IsNullOrEmpty(requestedGpuId) ? gpus.FirstOrDefault()
-            : gpus.FirstOrDefault(h => h.Identifier.ToString() == requestedGpuId);
         if (active == null)
         {
+            reading.ActiveGpuId = "";
             reading.GpuStatus = string.IsNullOrEmpty(requestedGpuId) ? "未检测到可读取的 GPU" : "所选 GPU 当前不可用";
             return reading;
         }
@@ -186,7 +193,7 @@ internal sealed class HardwareSensors : IDisposable
         if (coreLoad != null)
         {
             reading.GpuLoad = coreLoad.Value;
-            reading.GpuLoadSource = SourceFor(active, coreLoad);
+            reading.GpuLoadSource = includeDetails ? SourceFor(active, coreLoad) : "";
             loadStatus = "GPU Core 负载";
         }
         else
@@ -197,30 +204,31 @@ internal sealed class HardwareSensors : IDisposable
                 s.Name.StartsWith("D3D ", StringComparison.Ordinal) && HasReading(s))
                 .OrderByDescending(s => s.Value.Value).FirstOrDefault();
             reading.GpuLoad = engine == null ? (float?)null : engine.Value;
-            reading.GpuLoadSource = engine == null ? null : SourceFor(active, engine);
+            reading.GpuLoadSource = includeDetails && engine != null ? SourceFor(active, engine) : "";
             loadStatus = engine == null ? "负载不可读" : "D3D 最忙引擎负载（" + engine.Name + "）";
         }
         var coreTemperature = FindSensor(active, SensorType.Temperature, "GPU Core");
         reading.GpuTemperature = coreTemperature == null ? (float?)null : coreTemperature.Value;
-        reading.GpuTemperatureSource = coreTemperature == null ? null : SourceFor(active, coreTemperature);
+        reading.GpuTemperatureSource = includeDetails && coreTemperature != null ? SourceFor(active, coreTemperature) : "";
         reading.GpuStatus = loadStatus + "；" + (coreTemperature == null ? "核心温度不可读" : "GPU Core 温度");
         return reading;
     }
 
     private static void DisableHistory(IHardware hardware)
     {
-        foreach (var sensor in hardware.Sensors) sensor.ValuesTimeWindow = TimeSpan.Zero;
+        foreach (var sensor in hardware.Sensors)
+            if (sensor.ValuesTimeWindow != TimeSpan.Zero) sensor.ValuesTimeWindow = TimeSpan.Zero;
         foreach (var child in hardware.SubHardware) DisableHistory(child);
     }
 
-    private void ReadHardware(IHardware hardware, List<SensorReading> readings)
+    private void ReadHardware(IHardware hardware, List<SensorReading> readings, bool includeDetails)
     {
         hardware.Update();
         foreach (var sensor in hardware.Sensors)
         {
             // Includes sensors first exposed by this Update. Zero clears LHM's own
             // default one-day history and prevents future history accumulation.
-            sensor.ValuesTimeWindow = TimeSpan.Zero;
+            if (sensor.ValuesTimeWindow != TimeSpan.Zero) sensor.ValuesTimeWindow = TimeSpan.Zero;
             bool driverFps = hardware.HardwareType == HardwareType.GpuAmd &&
                 sensor.SensorType == SensorType.Factor && sensor.Name == "Fullscreen FPS";
             // AMD initializes this counter to -1 before its first successful read.
@@ -236,10 +244,10 @@ internal sealed class HardwareSensors : IDisposable
                 HardwareName = hardware.Name, HardwareId = hardware.Identifier.ToString(),
                 SensorType = sensor.SensorType.ToString(), Unit = driverFps ? "FPS" : UnitFor(sensor.SensorType),
                 Value = readable ? sensor.Value : null,
-                Status = status, Source = SourceFor(hardware, sensor)
+                Status = status, Source = includeDetails ? SourceFor(hardware, sensor) : ""
             });
         }
-        foreach (var child in hardware.SubHardware) ReadHardware(child, readings);
+        foreach (var child in hardware.SubHardware) ReadHardware(child, readings, includeDetails);
     }
 
     private static string SourceFor(IHardware hardware, ISensor sensor)

@@ -11,7 +11,9 @@ internal static class StripRenderer
 
     public static int TextWidth(IDeviceContext context, string text, Font font)
     {
-        return TextRenderer.MeasureText(context, text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        return context == null ? TextRenderer.MeasureText(text, font, Size.Empty, flags).Width :
+            TextRenderer.MeasureText(context, text, font, Size.Empty, flags).Width;
     }
 
     private static int R(float value) { return (int)Math.Round(value); }
@@ -43,7 +45,8 @@ internal static class StripRenderer
         Font labelFont,
         Font valueFont,
         Font unitFont,
-        float scale)
+        float scale,
+        IDictionary<string, int> allocatedValueWidths = null)
     {
         int barW = Math.Max(2, R(2.5f * scale));
         int width = R(8 * scale) + barW + R(5 * scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
@@ -92,6 +95,7 @@ internal static class StripRenderer
                 if (liveText != null && mutateReservations)
                     valueReservations[reserveKey] = liveText;
             }
+            if (allocatedValueWidths != null) allocatedValueWidths[item.Id] = valueWidth;
             width += valueWidth;
         }
         width += R(8 * scale);

@@ -7,9 +7,9 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net.NetworkInformation;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -86,6 +86,11 @@ internal sealed class MonitorBar : Form
     private readonly Dictionary<string,MetricInfo> current=new Dictionary<string,MetricInfo>(StringComparer.Ordinal);
     private readonly Dictionary<string,string> valueReservations=new Dictionary<string,string>(StringComparer.Ordinal);
     private readonly Dictionary<string,string> hardwareGroups=new Dictionary<string,string>(StringComparer.Ordinal); // Sampling thread only.
+    private readonly Dictionary<string,int> allocatedValueWidths=new Dictionary<string,int>(StringComparer.Ordinal);
+    private readonly ThresholdTracker thresholdTracker=new ThresholdTracker();
+    private readonly Dictionary<string,ThresholdLevel> thresholdLevels=new Dictionary<string,ThresholdLevel>(StringComparer.Ordinal);
+    private RenderValue[] lastRenderFingerprint;
+    private string lastRenderError,lastTrayText,cachedSignature;
     private AppSettings settings;
     private Palette colors;
     private SettingsForm settingsForm;
@@ -120,7 +125,7 @@ internal sealed class MonitorBar : Form
         preferences.TabIndex=0;more.TabIndex=1;
         preferences.Click+=delegate{OpenSettings();};more.Click+=delegate{trayMenu.Show(more,new Point(0,more.Height));};
         tip.SetToolTip(preferences,"指标与外观设置");tip.SetToolTip(more,"隐藏或退出 SideStrip");Controls.Add(preferences);Controls.Add(more);
-        tray.Text="SideStrip · 等待采样";
+        UpdateTrayText("SideStrip · 等待采样");
         trayMenu.Items.Add("指标与外观…",null,delegate{OpenSettings();});
         monitorMenu.DropDownOpening+=delegate{RebuildMonitorMenu();};
         trayMenu.Opening+=delegate{RebuildMonitorMenu();};
@@ -211,6 +216,7 @@ internal sealed class MonitorBar : Form
         using(var titles=new Font("Microsoft YaHei UI",Math.Max(8f,size-2f)*dpiScale,FontStyle.Bold,GraphicsUnit.Pixel))
         {
             var groups=BuildGroups(options);
+            if(ReferenceEquals(options,settings))allocatedValueWidths.Clear();
             var ids=groups.Select(g=>g.Key).ToArray();
             var widths=groups.Select(g=>MeasureGroupWidth(context,g,titles,labels,values,units,dpiScale,options)).ToArray();
             // Leave at least one ordinary application row instead of reserving the whole display.
@@ -241,19 +247,16 @@ internal sealed class MonitorBar : Form
     // 数值按阈值着色：Warning/Critical 只在超限时出现，单位保持弱化色。
     private Color ValueColor(string id,MetricInfo live)
     {
-        MetricThreshold threshold;
-        if(live==null||live.Unit.Length==0||settings.Thresholds==null||!settings.Thresholds.TryGetValue(id,out threshold))return colors.Ink;
-        if(!live.Value.HasValue)return colors.Ink;
-        double value=live.Value.Value;
-        if(threshold.Crit>0&&value>=threshold.Crit)return colors.Critical;
-        if(threshold.Warn>0&&value>=threshold.Warn)return colors.Warn;
-        return colors.Ink;
+        ThresholdLevel level;
+        if(live==null||!thresholdLevels.TryGetValue(id,out level))return colors.Ink;
+        return level==ThresholdLevel.Critical?colors.Critical:level==ThresholdLevel.Warn?colors.Warn:colors.Ink;
     }
     private int MeasureGroupWidth(IDeviceContext context,BarGroup group,Font titles,Font labels,Font values,Font units,float dpiScale,AppSettings options)
     {
-        return StripRenderer.MeasureGroup(context,group.Key,group.Title,group.Items,options,current,valueReservations,ReferenceEquals(options,settings),titles,labels,values,units,dpiScale);
+        return StripRenderer.MeasureGroup(context,group.Key,group.Title,group.Items,options,current,valueReservations,ReferenceEquals(options,settings),titles,labels,values,units,dpiScale,
+            ReferenceEquals(options,settings)?allocatedValueWidths:null);
     }
-    private string Signature(){return string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l")+"|"+settings.BarFont+":"+settings.BarFontSize+":"+settings.BarFontBold+"|g:"+string.Join(",",StripLayout.OrderGroups(settings.GroupOrder));}
+    private string Signature(){return cachedSignature??(cachedSignature=string.Join("|",settings.MetricIds.Select(id=>{var item=FindMetric(id);var style=settings.StyleFor(id);return id+":"+MetricCatalog.DisplayName(item,style)+":"+style.Decimals+":"+item.Unit;}))+(current.Count==0?"|r":"|l")+"|"+settings.BarFont+":"+settings.BarFontSize+":"+settings.BarFontBold+"|g:"+string.Join(",",StripLayout.OrderGroups(settings.GroupOrder)));}
     private void Register()
     {
         var data=Data();if(Native.SHAppBarMessage(0,ref data)==UIntPtr.Zero)throw new InvalidOperationException("Windows 拒绝注册顶部停靠栏。请在普通交互桌面会话中启动 SideStrip。");
@@ -330,6 +333,7 @@ internal sealed class MonitorBar : Form
         barHidden=!barHidden;
         if(barHidden){Unregister();Hide();visibilityItem.Text="显示监控栏";if(!tray.Visible){tray.Visible=true;tray.ShowBalloonTip(3000,"SideStrip","横条已隐藏，可从托盘菜单恢复。",ToolTipIcon.Info);}}
         else{Reveal();visibilityItem.Text="隐藏监控栏";if(!settings.ShowTrayIcon&&!settings.ClickThrough)tray.Visible=false;}
+        if(barHidden){thresholdTracker.Reset();thresholdLevels.Clear();RefreshRender();}
         BeginSample();UpdateSettings();
     }
     public void OpenSettings()
@@ -350,7 +354,7 @@ internal sealed class MonitorBar : Form
                 settings.WindowX=settingsForm.Location.X;settings.WindowY=settingsForm.Location.Y;
                 try{settings.Save();}catch(Exception){}
             }
-            settingsForm=null;};settingsForm.Show(this);settingsForm.Activate();UpdateSettings();
+            settingsForm=null;BeginSample();};settingsForm.Show(this);settingsForm.Activate();BeginSample();UpdateSettings();
     }
     private MetricInfo[] CatalogueForSettings()
     {
@@ -363,7 +367,7 @@ internal sealed class MonitorBar : Form
         if(layoutError!=null)return layoutError;
         if(samplingError!=null)return "采集已暂停："+samplingError+"。保存设置后可重试。";
         if(discovering)return "正在发现硬件与磁盘指标，界面仍可操作…";
-        return barHidden?"横条已隐藏，周期采样已暂停。":"指标库 "+catalogue.Count+" 项；未选硬件组不持续采样。";
+        return "指标库 "+catalogue.Count+" 项；未选硬件组不持续采样。";
     }
     private void UpdateSettings(){if(settingsForm!=null&&settingsForm.Visible){settingsForm.UpdateMetrics(CatalogueForSettings(),StatusMessage(),discovering);settingsForm.UpdatePermission(permissionStatus);}}
     private void RequestDiscovery(){discoveryRequest++;retryRevision++;discovering=true;discoveryStartedUtc=DateTime.UtcNow;discoveryWatchdog.Start();samplingError=null;BeginSample();UpdateSettings();}
@@ -373,7 +377,7 @@ internal sealed class MonitorBar : Form
         if((DateTime.UtcNow-discoveryStartedUtc).TotalSeconds<=45)return;
         discovering=false;discoveryWatchdog.Stop();
         samplingError="硬件发现超时：设备或驱动在 45 秒内未响应。检查连接后可点“刷新设备与指标”重试。";
-        UpdateSettings();
+        RefreshRender();UpdateSettings();
     }
     private string PreviewLayout(AppSettings draft)
     {
@@ -414,7 +418,7 @@ internal sealed class MonitorBar : Form
             ||previous.MonitorId!=next.MonitorId||previous.MonitorPath!=next.MonitorPath;
         try
         {
-            if(monitorChanged)Unregister();settings=next.Copy();UpdateColors();SetFonts(targetScale);ApplySystemSettings(previous.AutoStart!=next.AutoStart);
+            if(monitorChanged)Unregister();settings=next.Copy();cachedSignature=null;UpdateColors();SetFonts(targetScale);ApplySystemSettings(previous.AutoStart!=next.AutoStart);
             if(monitorChanged)
             {
                 activeDeviceName="";
@@ -430,12 +434,14 @@ internal sealed class MonitorBar : Form
         catch(Win32Exception){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
         catch(InvalidOperationException){RestoreSettings(previous,previousBounds,wasRegistered,previousActiveDevice,previousMonitorBounds);throw;}
         if(samplingError!=null)retryRevision++;
-        samplingError=null;layoutError=null;revision++;current.Clear();BeginSample();Invalidate();
+        samplingError=null;layoutError=null;revision++;current.Clear();cachedSignature=null;
+        thresholdTracker.Reset();thresholdLevels.Clear();lastRenderFingerprint=null;
+        RefreshRender();BeginSample();
     }
     private void RestoreSettings(AppSettings previous,Rectangle previousBounds,bool wasRegistered,string prevDevice,Rectangle prevMonitorBounds)
     {
         bool autoStartChanged=settings.AutoStart!=previous.AutoStart;
-        Unregister();settings=previous;Bounds=previousBounds;activeDeviceName=prevDevice;activeMonitorBounds=prevMonitorBounds;UpdateColors();
+        Unregister();settings=previous;cachedSignature=null;Bounds=previousBounds;activeDeviceName=prevDevice;activeMonitorBounds=prevMonitorBounds;UpdateColors();
         try{ApplySystemSettings(autoStartChanged);}catch(Exception){}
         if(wasRegistered){Register();Show();}else Hide();
     }
@@ -515,9 +521,9 @@ internal sealed class MonitorBar : Form
         var next=settings.Copy();next.ClickThrough=!next.ClickThrough;if(next.ClickThrough)next.ShowTrayIcon=true;
         try
         {
-            next.Validate();settings=next;settings.Save();ApplySystemSettings(false);
+            next.Validate();settings=next;cachedSignature=null;settings.Save();ApplySystemSettings(false);
             clickThroughItem.Text=settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透";
-            tray.Text="SideStrip · "+(settings.ClickThrough?"鼠标穿透开":"鼠标穿透关")+" · "+settings.MetricIds.Length+" 项";
+            UpdateTrayText("SideStrip · "+(settings.ClickThrough?"鼠标穿透开":"鼠标穿透关")+" · "+settings.MetricIds.Length+" 项");
         }
         catch(Exception error){tray.ShowBalloonTip(4000,"SideStrip",error.Message,ToolTipIcon.Warning);}
     }
@@ -538,7 +544,7 @@ internal sealed class MonitorBar : Form
     private void BeginSample()
     {
         if(closingRequested||samplingError!=null)return;
-        Interlocked.Exchange(ref requestedWork,new Work{Settings=settings.Copy(),Revision=revision,Retry=retryRevision,Hidden=barHidden,Discovery=discoveryRequest});
+        Interlocked.Exchange(ref requestedWork,new Work{Settings=settings.Copy(),Revision=revision,Retry=retryRevision,Hidden=barHidden,Discovery=discoveryRequest,SettingsOpen=settingsForm!=null&&settingsForm.Visible});
         if(worker.IsBusy)wake.Set();else worker.RunWorkerAsync();
     }
     private void EnsureCollectors(Work work)
@@ -572,7 +578,8 @@ internal sealed class MonitorBar : Form
             return ids.Concat(new[]{"network.upload","network.download"}).ToArray();
         return ids;
     }
-    private MetricInfo[] Combine(MetricInfo[] system,HardwareReading devices,MetricInfo[] disks)
+    internal static MetricInfo[] Combine(MetricInfo[] system,HardwareReading devices,MetricInfo[] disks,
+        string[] selected,bool includeCatalogue,bool includeAllHardware)
     {
         var items=system.ToDictionary(m=>m.Id,StringComparer.Ordinal);
         items["cpu.temperature"].Value=devices.CpuTemperature;items["cpu.temperature"].Status=devices.CpuTemperatureStatus;
@@ -583,18 +590,24 @@ internal sealed class MonitorBar : Form
         items["gpu.temperature"].Value=devices.GpuTemperature;items["gpu.temperature"].Status=devices.GpuStatus;
         items["gpu.temperature"].Source=devices.GpuTemperatureSource;
         foreach(string id in new[]{"gpu.usage","gpu.temperature"}){items[id].Device=devices.ActiveGpuName??"";items[id].DeviceId=devices.ActiveGpuId??"";}
-        foreach(var item in MetricCatalog.Hardware(devices))items[item.Id]=item;
+        if(includeCatalogue||includeAllHardware)
+            foreach(var item in MetricCatalog.Hardware(devices))items[item.Id]=item;
         foreach(var item in disks)items[item.Id]=item;
-        foreach(var lite in MetricCatalog.LiteItems())items[lite.Id]=MetricCatalog.ResolveLite(lite,items,devices);
+        MetricCatalog.ResolveLiteItems(items,devices,includeCatalogue?null:selected);
         return items.Values.ToArray();
     }
     private void Collect(object sender,DoWorkEventArgs e)
     {
         try
         {
+            Work configured=null;
+            bool includeAllHardware=false,needsDisk=false;
+            string[] systemIds=null;
             while(!worker.CancellationPending)
             {
                 var work=Interlocked.CompareExchange(ref requestedWork,null,null);EnsureCollectors(work);
+                var options=work.Settings;
+                var selected=options.MetricIds;
                 if(work.Discovery!=completedDiscovery)
                 {
                     var all=hardware.Discover();hardwareGroups.Clear();foreach(var sensor in all.Sensors)hardwareGroups["lhm:"+sensor.Id]=sensor.Group;
@@ -602,22 +615,31 @@ internal sealed class MonitorBar : Form
                     completedDiscovery=work.Discovery;
                     worker.ReportProgress(0,new Reading{Revision=work.Revision,Discovery=completedDiscovery,IsCatalogue=true,
                         PermissionStatus=all.PermissionStatus,
-                        Metrics=Combine(systemMetrics.Read(work.Settings.MetricIds,true),all,disks)});
+                        Metrics=Combine(systemMetrics.Read(selected,true,work.SettingsOpen,options.NetworkMode,options.NetworkAdapterId),
+                            all,disks,selected,true,true)});
                     if(worker.CancellationPending)break;
                 }
-                if(work.Hidden)
+                if(work.Hidden&&!work.SettingsOpen)
                 {
                     hardware.Configure(new string[0]);if(diskMetrics!=null){diskMetrics.Dispose();diskMetrics=null;}
-                    systemMetrics.Dispose();systemMetrics=null;wake.WaitOne();continue;
+                    systemMetrics.Dispose();systemMetrics=null;configured=null;wake.WaitOne();continue;
                 }
-                hardware.Configure(SelectedGroups(work.Settings.MetricIds));
-                bool needsDisk=work.Settings.MetricIds.Any(id=>id.StartsWith("pdh:",StringComparison.Ordinal)||MetricCatalog.LiteNeedsDisk(id));
+                if(configured!=work)
+                {
+                    hardware.Configure(SelectedGroups(selected));
+                    includeAllHardware=selected.Any(id=>id.StartsWith("lhm:",StringComparison.Ordinal));
+                    needsDisk=work.SettingsOpen||selected.Any(id=>id.StartsWith("pdh:",StringComparison.Ordinal)||MetricCatalog.LiteNeedsDisk(id));
+                    systemIds=SystemIdsFor(selected);
+                    configured=work;
+                }
                 if(needsDisk&&diskMetrics==null)diskMetrics=new DiskMetrics();
                 if(!needsDisk&&diskMetrics!=null){diskMetrics.Dispose();diskMetrics=null;}
-                var devices=hardware.Read();
-                var metrics=Combine(systemMetrics.Read(SystemIdsFor(work.Settings.MetricIds),false),devices,diskMetrics==null?new MetricInfo[0]:diskMetrics.Read());
+                var devices=hardware.Read(work.SettingsOpen,work.SettingsOpen||includeAllHardware);
+                var metrics=Combine(systemMetrics.Read(systemIds,false,work.SettingsOpen,options.NetworkMode,options.NetworkAdapterId),
+                    devices,diskMetrics==null?new MetricInfo[0]:diskMetrics.Read(selected,false,work.SettingsOpen),
+                    selected,work.SettingsOpen,includeAllHardware);
                 if(worker.CancellationPending)break;
-                worker.ReportProgress(0,new Reading{Revision=work.Revision,Discovery=completedDiscovery,Metrics=metrics,PermissionStatus=devices.PermissionStatus});
+                worker.ReportProgress(0,new Reading{Revision=work.Revision,Discovery=completedDiscovery,Metrics=metrics,PermissionStatus=devices.PermissionStatus,Ticks=Stopwatch.GetTimestamp()});
                 wake.WaitOne(work.Settings.IntervalMs);
             }
         }
@@ -633,29 +655,96 @@ internal sealed class MonitorBar : Form
         if(closingRequested)return;var sample=(Reading)e.UserState;
         if(!sample.IsCatalogue&&sample.Revision!=revision)return;
         permissionStatus=sample.PermissionStatus;
-        if(sample.IsCatalogue)catalogue.Clear();
-        foreach(var item in sample.Metrics)catalogue[item.Id]=item;
+        if(sample.IsCatalogue){catalogue.Clear();cachedSignature=null;}
+        foreach(var item in sample.Metrics)
+        {
+            MetricInfo previous;
+            if(catalogue.TryGetValue(item.Id,out previous))
+            {
+                if((previous.ShortName!=item.ShortName||previous.Unit!=item.Unit)&&Array.IndexOf(settings.MetricIds,item.Id)>=0)
+                    cachedSignature=null;
+                if(string.IsNullOrEmpty(item.Source)&&item.DeviceId==previous.DeviceId)item.Source=previous.Source;
+            }
+            catalogue[item.Id]=item;
+        }
         foreach(string id in settings.MetricIds)if(!catalogue.ContainsKey(id))catalogue[id]=MetricCatalog.Unknown(id);
         if(sample.Discovery>=discoveryRequest){discovering=false;discoveryWatchdog.Stop();}
-        if(!sample.IsCatalogue){current.Clear();foreach(var item in sample.Metrics)current[item.Id]=item;}
-        bool needsWidth=false;
-        if(!barHidden&&layout!=null)
-            using(var context=CreateGraphics())
-                needsWidth=layout.Cells.Any(cell=>{
-                    BarGroup group;
-                    return layoutGroups.TryGetValue(cell.Id,out group)&&MeasureGroupWidth(context,group,groupFont,labelFont,valueFont,unitFont,scale,settings)>cell.Bounds.Width;
-                });
-        if(!barHidden&&(!registered||needsWidth||Signature()!=layoutSignature))Reveal();
+        if(!sample.IsCatalogue)
+        {
+            if((current.Count==0)!=(sample.Metrics.Length==0))cachedSignature=null;
+            current.Clear();foreach(var item in sample.Metrics)current[item.Id]=item;
+            if(!barHidden)
+                foreach(string id in settings.MetricIds)
+                {
+                    MetricInfo live;MetricThreshold threshold;
+                    current.TryGetValue(id,out live);
+                    settings.Thresholds.TryGetValue(id,out threshold);
+                    double? value=live!=null&&live.Unit.Length!=0?live.Value:null;
+                    thresholdLevels[id]=thresholdTracker.Evaluate(id,value,threshold,settings.ThresholdHoldSec,sample.Ticks);
+                }
+        }
+        bool needsWidth=RefreshRender();
+        if(!barHidden&&(!registered||layout==null||needsWidth||Signature()!=layoutSignature))Reveal();
         if(openSettingsOnStart&&!discovering)BeginInvoke((Action)OpenSettings);
-        AccessibleDescription=string.Join("；",settings.MetricIds.Select(id=>{MetricInfo item;return current.TryGetValue(id,out item)?item.Name+" "+MetricCatalog.Format(item,settings.StyleFor(id)):FindMetric(id).Name+" 不可用";}));
-        tray.Text="SideStrip · "+settings.MetricIds.Length+" 项 · "+(layout==null?"等待布局":layout.RowCount+" 行");
-        UpdateSettings();if(!barHidden)Invalidate();
+        UpdateTrayText("SideStrip · "+settings.MetricIds.Length+" 项 · "+(layout==null?"等待布局":layout.RowCount+" 行"));
+        UpdateSettings();
+    }
+    private void UpdateTrayText(string text)
+    {
+        if(text==lastTrayText)return;
+        tray.Text=text;lastTrayText=text;
+    }
+    private bool RefreshRender()
+    {
+        bool changed=lastRenderError!=samplingError,needsWidth=false;
+        var ids=settings.MetricIds;
+        if(lastRenderFingerprint==null)
+        {
+            lastRenderFingerprint=new RenderValue[ids.Length];
+            changed=true;
+        }
+        for(int i=0;i<ids.Length;i++)
+        {
+            string id=ids[i];
+            MetricInfo live;
+            current.TryGetValue(id,out live);
+            string name=live==null?FindMetric(id).Name:live.Name;
+            string text=live==null?null:MetricCatalog.Format(live,settings.StyleFor(id));
+            ThresholdLevel level;
+            thresholdLevels.TryGetValue(id,out level);
+            var previous=lastRenderFingerprint[i];
+            if(previous.Name==name&&previous.Text==text&&previous.Level==level)continue;
+            changed=true;
+            int width;
+            if(!barHidden&&!needsWidth&&text!=null&&previous.Text!=text&&
+                allocatedValueWidths.TryGetValue(id,out width)&&
+                StripRenderer.MeasureFormattedText(null,text,live.Unit,valueFont,unitFont,scale)>width)
+                needsWidth=true;
+            lastRenderFingerprint[i]=new RenderValue{Name=name,Text=text,Level=level};
+        }
+        if(changed)
+        {
+            lastRenderError=samplingError;
+            var description=new StringBuilder();
+            foreach(var value in lastRenderFingerprint)
+            {
+                if(description.Length!=0)description.Append("；");
+                description.Append(value.Name).Append(' ').Append(value.Text??"不可用");
+            }
+            AccessibleDescription=description.ToString();
+            if(!barHidden)Invalidate();
+        }
+        return needsWidth;
     }
     private void Collected(object sender,RunWorkerCompletedEventArgs e)
     {
         if(closingRequested){if(!IsDisposed)Close();return;}
-        if(e.Error!=null){current.Clear();samplingError=e.Error.GetBaseException().Message;discovering=false;}
-        UpdateSettings();if(!barHidden){if(!Visible)Reveal();Invalidate();}
+        if(e.Error!=null)
+        {
+            current.Clear();cachedSignature=null;thresholdTracker.Reset();thresholdLevels.Clear();
+            samplingError=e.Error.GetBaseException().Message;discovering=false;RefreshRender();
+        }
+        UpdateSettings();if(!barHidden&&!Visible)Reveal();
         if(openSettingsOnStart)OpenSettings();
     }
     private void ScheduleDisplayReconcile(int delayMs)
@@ -812,6 +901,7 @@ internal sealed class MonitorBar : Form
         }
     }
     private sealed class BarGroup{public string Key,Title;public List<MetricInfo> Items=new List<MetricInfo>();public List<string> Ids=new List<string>();}
-    private sealed class Work{public AppSettings Settings;public int Revision,Retry,Discovery;public bool Hidden;}
-    private sealed class Reading{public MetricInfo[] Metrics;public int Revision,Discovery;public bool IsCatalogue;public string PermissionStatus;}
+    private sealed class Work{public AppSettings Settings;public int Revision,Retry,Discovery;public bool Hidden,SettingsOpen;}
+    private sealed class Reading{public MetricInfo[] Metrics;public int Revision,Discovery;public bool IsCatalogue;public string PermissionStatus;public long Ticks;}
+    private struct RenderValue{public string Name,Text;public ThresholdLevel Level;}
 }

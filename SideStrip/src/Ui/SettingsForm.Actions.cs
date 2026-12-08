@@ -69,6 +69,8 @@ internal sealed partial class SettingsForm
             || next.AutoStart != original.AutoStart || next.ShowTrayIcon != original.ShowTrayIcon
             || next.TrayDoubleClick != original.TrayDoubleClick || next.ClickThrough != original.ClickThrough
             || !SameThresholds(next.Thresholds, original.Thresholds)
+            || next.ThresholdHoldSec != original.ThresholdHoldSec
+            || next.NetworkMode != original.NetworkMode || next.NetworkAdapterId != original.NetworkAdapterId
             || !SameMonitor(next, original) || next.GpuId != original.GpuId || next.IntervalMs != original.IntervalMs
             || !StripLayout.OrderGroups(next.GroupOrder).SequenceEqual(StripLayout.OrderGroups(original.GroupOrder))
             || !next.MetricIds.SequenceEqual(original.MetricIds)

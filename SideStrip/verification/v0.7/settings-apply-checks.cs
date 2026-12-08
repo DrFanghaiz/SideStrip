@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -71,6 +72,85 @@ internal static class SettingsApplyChecks
                 // Click-through is meaningless without the tray icon; loading must repair it.
                 var repaired=AppSettings.Parse(serializer.Serialize(new AppSettings{MetricIds=new[]{"cpu.usage"},ClickThrough=true,ShowTrayIcon=false}));
                 Assert(repaired.ShowTrayIcon,"Loading click-through settings must restore the tray icon.");
+            }
+        });
+
+        Check("network_and_threshold_settings_round_trip",delegate{
+            var serializer=new JavaScriptSerializer();
+            var before=new AppSettings{NetworkMode="Adapter",NetworkAdapterId="Ethernet 2",ThresholdHoldSec=5};
+            var copy=before.Copy();
+            var loaded=AppSettings.Parse(serializer.Serialize(copy));
+            Assert(loaded.NetworkMode=="Adapter"&&loaded.NetworkAdapterId=="Ethernet 2"&&loaded.ThresholdHoldSec==5,
+                "Copy and Parse must preserve the network selection and threshold hold.");
+            foreach(string json in new[]{"{}", "{\"NetworkMode\":null,\"NetworkAdapterId\":null}", "{\"NetworkMode\":\"\"}"})
+            {
+                var legacy=AppSettings.Parse(json);
+                Assert(legacy.NetworkMode=="Physical"&&legacy.NetworkAdapterId==""&&legacy.ThresholdHoldSec==0,
+                    "Legacy settings must default to Physical and immediate thresholds.");
+            }
+            foreach(int hold in new[]{0,3,5,10})new AppSettings{NetworkMode="All",ThresholdHoldSec=hold}.Validate();
+            foreach(var invalid in new[]{
+                new AppSettings{NetworkMode="unknown"}, new AppSettings{NetworkMode="Adapter"},
+                new AppSettings{ThresholdHoldSec=4}})
+            {
+                bool rejected=false;
+                try{invalid.Validate();}catch(ArgumentException){rejected=true;}
+                Assert(rejected,"Invalid mode, missing adapter ID and unsupported hold must be rejected.");
+            }
+            using(var form=Create(null))
+            {
+                var draft=Field<AppSettings>(form,"draft");
+                draft.NetworkMode="All";
+                Assert(IsChanged(form),"Changing the network mode must mark the draft as changed.");
+                draft.NetworkMode="Physical";draft.NetworkAdapterId="Ethernet";
+                Assert(IsChanged(form),"Changing the adapter ID must mark the draft as changed.");
+                draft.NetworkAdapterId="";draft.ThresholdHoldSec=3;
+                Assert(IsChanged(form),"Changing the threshold hold must mark the draft as changed.");
+            }
+        });
+
+        Check("threshold_hold_tracks_warning_and_critical_independently",delegate{
+            var tracker=new ThresholdTracker();
+            var threshold=new MetricThreshold{Warn=70,Crit=90};
+            long second=Stopwatch.Frequency;
+            Assert(tracker.Evaluate("cpu",95,threshold,0,0)==ThresholdLevel.Critical,"Zero hold must be immediate.");
+            Assert(tracker.Evaluate("cpu",75,threshold,3,0)==ThresholdLevel.Normal,"Warning must begin timing at tick zero.");
+            Assert(tracker.Evaluate("cpu",95,threshold,3,2*second)==ThresholdLevel.Normal,"Hold must suppress short spikes.");
+            Assert(tracker.Evaluate("cpu",95,threshold,3,3*second)==ThresholdLevel.Warn,"Warning must activate at exactly three seconds.");
+            Assert(tracker.Evaluate("cpu",95,threshold,3,5*second)==ThresholdLevel.Critical,"Critical needs its own three continuous seconds.");
+            Assert(tracker.Evaluate("cpu",75,threshold,3,6*second)==ThresholdLevel.Warn,"Dropping below critical must reset it immediately.");
+            Assert(tracker.Evaluate("cpu",95,threshold,3,7*second)==ThresholdLevel.Warn,"Critical must restart after a drop.");
+            Assert(tracker.Evaluate("cpu",null,threshold,3,8*second)==ThresholdLevel.Normal,"Missing values must reset both timers.");
+            Assert(tracker.Evaluate("cpu",95,threshold,3,9*second)==ThresholdLevel.Normal,"Both timers must restart.");
+            tracker.Prune(new HashSet<string>{"other"});
+            Assert(tracker.Evaluate("cpu",95,threshold,3,12*second)==ThresholdLevel.Normal,"Pruned metrics must start a new hold.");
+            tracker.Reset();
+            Assert(tracker.Evaluate("cpu",95,new MetricThreshold{Crit=90},3,15*second)==ThresholdLevel.Normal,
+                "A disabled warning must never promote before critical.");
+        });
+
+        Check("network_adapter_classification",delegate{
+            Assert(!NetworkSampler.IsVirtualAdapter("Ethernet","Intel Ethernet Controller",6,0x05),"Hardware Ethernet must be physical.");
+            Assert(!NetworkSampler.IsVirtualAdapter("Wi-Fi","Intel Wi-Fi 6",71,0x05),"Hardware Wi-Fi must be physical.");
+            foreach(string name in new[]{"vEthernet (WSL)","HYPER-V","WSL","Tailscale","WireGuard","Loopback"})
+            {
+                Assert(NetworkSampler.IsVirtualAdapter(name,"Ethernet",6,0x05),"Virtual alias must be excluded: "+name);
+                Assert(NetworkSampler.IsVirtualAdapter("Ethernet",name,6,0x05),"Virtual description must be excluded: "+name);
+            }
+            Assert(NetworkSampler.IsVirtualAdapter("Ethernet","Filter",6,0x07),"The filter bit must override hardware and connector bits.");
+            Assert(NetworkSampler.IsVirtualAdapter("Ethernet","Ethernet",6,0x04),"The hardware bit is required.");
+            Assert(NetworkSampler.IsVirtualAdapter("Ethernet","Ethernet",6,0x01),"The connector bit is required.");
+            Assert(NetworkSampler.IsVirtualAdapter("Test","Test",24,0x05),"Software loopback type must be excluded.");
+        });
+
+        Check("disk_sampling_materializes_only_selected_counters",delegate{
+            using(var disk=new DiskMetrics())
+            {
+                var selected=disk.Read(new[]{"DISK.Read","pdh:disk:_Total:write","CPU.Load"},false,false);
+                Assert(selected.Select(m=>m.Id).SequenceEqual(new[]{"pdh:disk:_Total:read","pdh:disk:_Total:write"}),
+                    "Only the requested total read and write counters should be materialized.");
+                Assert(disk.Read(new[]{"CPU.Load"},false,false).Length==0,"No disk selection must return no counters.");
+                Assert(disk.Read(new[]{"DISK.Read"},false,true).Length>selected.Length,"Settings must get the full disk catalogue.");
             }
         });
 
@@ -274,7 +354,7 @@ internal static class SettingsApplyChecks
             }
         });
 
-        var report=new{passed=Results.Count-failed,failed=failed,skipped=0,checks=Results,scope="SettingsForm apply/validate/navigation regression checks; no AppBar docking, no hardware collector, no real user settings writes."};
+        var report=new{passed=Results.Count-failed,failed=failed,skipped=0,checks=Results,scope="SettingsForm, threshold timing, adapter classification and PDH selection; no AppBar docking or real user settings writes."};
         string reportJson=new JavaScriptSerializer().Serialize(report);
         File.WriteAllText(Path.Combine(output,"settings-apply-checks.json"),reportJson,new System.Text.UTF8Encoding(false));
         Console.WriteLine(reportJson);return failed==0?0:1;
