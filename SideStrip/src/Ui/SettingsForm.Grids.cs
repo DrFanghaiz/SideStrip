@@ -18,7 +18,7 @@ internal sealed partial class SettingsForm
         }
     }
     private bool IsGroupedView
-    { get { return scope.SelectedIndex == 0 && search.Text.Trim().Length == 0 && SelectedKey(groupFilter).Length == 0 && SelectedKey(deviceFilter).Length == 0; } }
+    { get { return scope.SelectedIndex == 0 && SelectedKey(groupFilter).Length == 0 && SelectedKey(deviceFilter).Length == 0; } }
     private static bool IsGroupRow(DataGridViewRow row) { return row != null && row.Tag is GroupHeaderInfo; }
     private bool IsGroupRow(int index) { return index >= 0 && index < grid.Rows.Count && IsGroupRow(grid.Rows[index]); }
     private string ActiveIdForLite(string liteId)
@@ -206,8 +206,8 @@ internal sealed partial class SettingsForm
         grid.CellPainting += PaintCell;
         Ui.EnableDoubleBuffer(grid);
         grid.RowPostPaint += PaintGroupRow;
-        grid.CellMouseEnter += delegate(object sender, DataGridViewCellEventArgs e) { SetHoverRow(e.RowIndex); };
-        grid.MouseLeave += delegate { SetHoverRow(-1); };
+        grid.CellMouseEnter += delegate(object sender, DataGridViewCellEventArgs e) { SetHoverCell(e.RowIndex, e.ColumnIndex); };
+        grid.MouseLeave += delegate { SetHoverCell(-1, -1); };
         grid.EditingControlShowing += delegate(object sender, DataGridViewEditingControlShowingEventArgs e) { e.Control.BackColor = colors.Surface; e.Control.ForeColor = colors.Ink; e.Control.Font = bodyFont; };
         grid.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Alt && (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down)) { MoveMetric(CurrentId, e.KeyCode == Keys.Up ? -1 : 1); e.Handled = true; e.SuppressKeyPress = true; } };
     }
@@ -313,7 +313,8 @@ internal sealed partial class SettingsForm
         else
         {
             e.PaintContent(e.ClipBounds);
-            if (grid.CurrentRow != null && grid.CurrentRow.Index == e.RowIndex)
+            if ((hoverRow == e.RowIndex && hoverColumn == e.ColumnIndex)
+                || (grid.IsCurrentCellInEditMode && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)))
                 e.Graphics.DrawLine(Ui.PenOf(Ui.Blend(colors.Accent, colors.Line, 0.45f), 1.5f), bounds.Left + P(8), bounds.Bottom - P(7), bounds.Right - P(8), bounds.Bottom - P(7));
         }
         e.Paint(e.ClipBounds, DataGridViewPaintParts.Focus); e.Handled = true;
@@ -340,11 +341,14 @@ internal sealed partial class SettingsForm
             TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
-    private void SetHoverRow(int index)
+    private void SetHoverCell(int row, int column)
     {
-        if (index == hoverRow) return;
-        int old = hoverRow; hoverRow = index;
-        ApplyHover(old); ApplyHover(index);
+        if (row == hoverRow && column == hoverColumn) return;
+        int old = hoverRow; hoverRow = row; hoverColumn = column;
+        int label = grid.Columns["label"].Index;
+        if (old >= 0) grid.InvalidateCell(label, old);
+        if (row >= 0 && row != old) grid.InvalidateCell(label, row);
+        if (old != row) { ApplyHover(old); ApplyHover(row); }
     }
     private void ApplyHover(int index)
     {
@@ -387,21 +391,21 @@ internal sealed partial class SettingsForm
         }
         bool grouped = IsGroupedView;
         var items = Filtered().ToArray();
-        updating = true; grid.SuspendLayout(); grid.Rows.Clear(); hoverRow = -1; lastMetricRow = -1;
+        string query = search.Text.Trim();
+        int visibleMetrics = items.Length;
+        updating = true; grid.SuspendLayout(); grid.Rows.Clear(); hoverRow = hoverColumn = -1; lastMetricRow = -1;
         if (grouped)
         {
             RefreshOtherRows();
-            foreach (string group in GroupOrder)
+            visibleMetrics = 0;
+            foreach (string group in GroupOrder.Concat(new[] { OtherGroup }))
             {
-                List<string> rows;
-                if (!groupRows.TryGetValue(group, out rows) || rows.Count == 0) continue;
-                AddGroupHeader(group, rows.Count);
+                var source = group == OtherGroup ? otherRows : groupRows[group];
+                var rows = source.Where(id => MatchesGroupedMetric(id, group, query)).ToArray();
+                if (rows.Length == 0) continue;
+                visibleMetrics += rows.Length;
+                AddGroupHeader(group, rows.Length);
                 foreach (string id in rows) AddMetricRow(id);
-            }
-            if (otherRows.Count != 0)
-            {
-                AddGroupHeader(OtherGroup, otherRows.Count);
-                foreach (string id in otherRows) AddMetricRow(id);
             }
         }
         else
@@ -443,8 +447,8 @@ internal sealed partial class SettingsForm
         }
         grid.ResumeLayout(); updating = false;
         UpdateGridColumnWidth();
-        emptyState.Visible = !grouped && items.Length == 0;
-        emptyState.Text = items.Length == 0 && selectedIds.Count == 0
+        emptyState.Visible = visibleMetrics == 0;
+        emptyState.Text = visibleMetrics == 0 && selectedIds.Count == 0 && query.Length == 0
             ? "还没有显示指标\n勾选指标目录中的项目即可加入横条。"
             : "没有匹配的指标\n调整筛选条件后再试。";
         if (emptyState.Visible) emptyState.BringToFront();
@@ -453,13 +457,25 @@ internal sealed partial class SettingsForm
         if (grouped)
         {
             int catalogueCount = 0; foreach (string group in GroupOrder) { List<string> rows; if (groupRows.TryGetValue(group, out rows)) catalogueCount += rows.Count; }
-            resultCount.Text = catalogueCount + " 项目录 · 已勾选 " + selectedIds.Count + " 项" +
+            resultCount.Text = query.Length != 0 || metricFilterChoice.SelectedIndex == 1
+                ? "当前列表 " + visibleMetrics + " 项 · 已勾选 " + selectedIds.Count + " 项"
+                : catalogueCount + " 项目录 · 已勾选 " + selectedIds.Count + " 项" +
                 (otherRows.Count == 0 ? "" : " · 另有 " + otherRows.Count + " 项旧配置") + " · 行内编辑简称和精度 · Alt+↑/↓ 排序";
         }
         else
             resultCount.Text = (filtered ? "已显示 " + selectedIds.Count + " 项 · 当前列表 " + items.Length + " 项" : "已显示 " + selectedIds.Count + " 项 · 行内编辑简称和精度") + " · Alt+↑/↓ 排序";
         ThemeGridScrollbars();
         UpdateDetail();
+    }
+    private bool MatchesGroupedMetric(string id, string group, string query)
+    {
+        bool lite = MetricCatalog.IsLite(id);
+        if (metricFilterChoice.SelectedIndex == 1 && !(lite ? IsLiteChecked(id) : selectedIds.Contains(id))) return false;
+        if (query.Length == 0) return true;
+        var item = Find(id);
+        string active = lite ? ActiveIdForLite(id) : id;
+        return (item.Name + " " + item.ShortName + " " + draft.StyleFor(active).Label + " " + item.Device + " " + Find(active).Device
+            + " " + item.Group + " " + GroupTitles[group] + " " + id + " " + active).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
     }
     private void AddGroupHeader(string group, int count)
     {
@@ -645,9 +661,10 @@ internal sealed partial class SettingsForm
         if (unchecked(now - stamp) < minimumMs) return false;
         stamp = now; return true;
     }
-    private void RebuildChoices()
+    private void RebuildChoices(string gpuId = null)
     {
-        string group = SelectedKey(groupFilter), device = SelectedKey(deviceFilter), gpuId = SelectedKey(gpu);
+        string group = SelectedKey(groupFilter), device = SelectedKey(deviceFilter);
+        gpuId = gpuId ?? SelectedKey(gpu);
         groupFilter.Items.Clear(); groupFilter.SelectedIndex = -1; groupFilter.Items.Add(new Choice("", "全部分类"));
         foreach (string name in catalogue.Values.Select(m => m.Group).Distinct()) groupFilter.Items.Add(new Choice(name, name));
         SelectChoice(groupFilter, group); if (groupFilter.SelectedIndex < 0) groupFilter.SelectedIndex = 0;

@@ -21,14 +21,14 @@ internal sealed class NavItem : Control
     public float ScaleFactor = 1;
     public string Glyph = "chart";
     public Font SelectedFont;
-    private readonly MotionValue hover;
+    private readonly MotionValue hover, indicator;
     private Font fallbackBold;
     private bool selected;
 
     public bool Selected
     {
         get { return selected; }
-        set { if (selected == value) return; selected = value; Invalidate(); }
+        set { if (selected == value) return; selected = value; indicator.Set(value ? 1 : 0, Visible); Invalidate(); }
     }
 
     public NavItem()
@@ -36,6 +36,7 @@ internal sealed class NavItem : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
         TabStop = true; Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.PushButton;
         hover = new MotionValue(this, 0);
+        indicator = new MotionValue(this, 0);
     }
 
     private Font ActiveFont
@@ -91,6 +92,12 @@ internal sealed class NavItem : Control
             Ui.Fill(g, Ui.Blend(BackColor, hoverFill, hover.Value), bounds, radius);
         }
 
+        if (indicator.Value > 0.01f)
+        {
+            float markH = 18f * ScaleFactor * indicator.Value;
+            Ui.Fill(g, Colors.Accent, new RectangleF(4f * ScaleFactor, (Height - markH) / 2f,
+                3f * ScaleFactor, markH), 1.5f * ScaleFactor);
+        }
         Color iconColor = selected ? Colors.Accent : Ui.Blend(Colors.Muted, Colors.Ink, hover.Value * 0.45f);
         Color textColor = selected ? (Colors.Dark ? Colors.Ink : Colors.Accent) : Ui.Blend(Colors.Ink, Colors.Muted, Colors.Dark ? 0.12f : 0.08f);
         if (!selected && hover.Value > 0.01f) textColor = Colors.Ink;
@@ -106,7 +113,7 @@ internal sealed class NavItem : Control
     {
         if (disposing)
         {
-            hover.Dispose();
+            hover.Dispose(); indicator.Dispose();
             if (fallbackBold != null) fallbackBold.Dispose();
         }
         base.Dispose(disposing);
@@ -212,11 +219,13 @@ internal sealed class GroupOrderStrip : Control
     public Palette Colors;
     public float ScaleFactor = 1;
     public event Action<string> GroupSelected;
+    public event Action<int, int> GroupReordered;
 
     private string[] order = new string[0];
     private string selectedKey = "";
     private readonly List<Rectangle> chipBounds = new List<Rectangle>();
-    private int hoverIndex = -1;
+    private int hoverIndex = -1, pressedIndex = -1, draggingIndex = -1, dropIndex = -1;
+    private Point dragStart;
 
     public GroupOrderStrip()
     {
@@ -266,6 +275,8 @@ internal sealed class GroupOrderStrip : Control
         }
     }
 
+    public int ContentHeight { get { return chipBounds.Count == 0 ? 0 : chipBounds[chipBounds.Count - 1].Bottom; } }
+
     private int HitTest(Point pt)
     {
         for (int i = 0; i < chipBounds.Count; i++)
@@ -273,8 +284,39 @@ internal sealed class GroupOrderStrip : Control
         return -1;
     }
 
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        pressedIndex = HitTest(e.Location);
+        dragStart = e.Location;
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (pressedIndex >= 0)
+        {
+            int dx = e.X - dragStart.X, dy = e.Y - dragStart.Y;
+            if (draggingIndex < 0 && dx * dx + dy * dy >= 25 * ScaleFactor * ScaleFactor)
+            {
+                draggingIndex = pressedIndex;
+                Cursor = Cursors.SizeWE;
+            }
+            if (draggingIndex >= 0)
+            {
+                int slot = 0;
+                while (slot < chipBounds.Count)
+                {
+                    var chip = chipBounds[slot];
+                    if (e.Y < chip.Top || (e.Y < chip.Bottom && e.X < chip.Left + chip.Width / 2)) break;
+                    slot++;
+                }
+                dropIndex = slot > draggingIndex ? slot - 1 : slot;
+                Invalidate();
+                base.OnMouseMove(e);
+                return;
+            }
+        }
         int next = HitTest(e.Location);
         if (next != hoverIndex) { hoverIndex = next; Invalidate(); }
         base.OnMouseMove(e);
@@ -290,11 +332,32 @@ internal sealed class GroupOrderStrip : Control
     {
         if (e.Button == MouseButtons.Left)
         {
-            int hit = HitTest(e.Location);
-            if (hit >= 0 && hit < order.Length && GroupSelected != null)
-                GroupSelected(order[hit]);
+            int from = draggingIndex, to = dropIndex, hit = HitTest(e.Location), pressed = pressedIndex;
+            ClearDrag();
+            if (from >= 0) MoveChipForTest(from, to);
+            else if (hit >= 0 && hit == pressed && GroupSelected != null) GroupSelected(order[hit]);
         }
         base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        if (!Capture) ClearDrag();
+        base.OnMouseCaptureChanged(e);
+    }
+
+    private void ClearDrag()
+    {
+        pressedIndex = draggingIndex = dropIndex = -1;
+        Cursor = Cursors.Hand;
+        Invalidate();
+    }
+
+    internal void MoveChipForTest(int fromIndex, int toIndex)
+    {
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex < order.Length && toIndex < order.Length
+            && fromIndex != toIndex && GroupReordered != null)
+            GroupReordered(fromIndex, toIndex);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -320,21 +383,34 @@ internal sealed class GroupOrderStrip : Control
             Color border = active ? Ui.Blend(Colors.Accent, Colors.Line, 0.35f) : hovered ? Colors.BorderStrong : Colors.Line;
             Color ink = active ? (Colors.Dark ? Colors.Ink : Colors.Accent) : hovered ? Colors.Ink : Colors.Muted;
 
+            bool dragged = i == draggingIndex;
+            if (dragged)
+            {
+                fill = Ui.Blend(fill, BackColor, 0.55f);
+                border = Ui.Blend(border, BackColor, 0.55f);
+                ink = Ui.Blend(ink, BackColor, 0.55f);
+            }
             Ui.Fill(g, fill, rf, radius);
             Ui.Stroke(g, border, rf, radius, 1f);
 
             float dx = rect.X + padL;
             float dy = rect.Y + (rect.Height - dotD) / 2f;
-            g.FillEllipse(Ui.BrushOf(colorsDot(key)), dx, dy, dotD, dotD);
+            g.FillEllipse(Ui.BrushOf(dragged ? Ui.Blend(Colors.GroupAccent(key), BackColor, 0.55f) : Colors.GroupAccent(key)), dx, dy, dotD, dotD);
 
             int textX = (int)Math.Round(dx + dotD + dotGap);
             var textRect = new Rectangle(textX, rect.Y, Math.Max(1, rect.Right - textX - (int)Math.Round(4 * ScaleFactor)), rect.Height);
             TextRenderer.DrawText(g, StripLayout.GroupTitle(key), Font, textRect, ink,
                 TextFormatFlags.NoPadding | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
+        if (dropIndex >= 0 && dropIndex != draggingIndex)
+        {
+            var target = chipBounds[dropIndex];
+            float w = 2.5f * ScaleFactor;
+            float x = dropIndex > draggingIndex ? target.Right : target.Left - w;
+            Ui.Fill(g, Colors.Accent, new RectangleF(Math.Max(0, Math.Min(Width - w, x)),
+                target.Y + ScaleFactor, w, target.Height - 2 * ScaleFactor), w / 2f);
+        }
     }
-
-    private Color colorsDot(string key) { return Colors.GroupAccent(key); }
 }
 
 // Page container.

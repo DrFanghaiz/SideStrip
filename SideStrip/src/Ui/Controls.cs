@@ -110,7 +110,7 @@ internal sealed class SegmentedChoice : Control
     public Palette Colors;
     public float ScaleFactor = 1;
     public bool SwitchMode;
-    private readonly SegmentOption[] options;
+    private SegmentOption[] options;
     private readonly MotionValue indicator;
     private int selected, hoveredIndex = -1;
     private bool updating, pointerHovered;
@@ -125,13 +125,21 @@ internal sealed class SegmentedChoice : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         TabStop = false; AccessibleRole = AccessibleRole.Grouping;
-        indicator = new MotionValue(this, 0); options = new SegmentOption[labels.Length];
+        indicator = new MotionValue(this, 0);
+        SetLabels(labels);
+    }
+
+    internal void SetLabels(string[] labels)
+    {
+        if (options != null) foreach (var option in options) option.Dispose();
+        options = new SegmentOption[labels.Length];
         for (int i = 0; i < labels.Length; i++)
         {
             var option = new SegmentOption(this, i) { Text = labels[i], AccessibleName = labels[i], TabIndex = i, TabStop = i == 0 };
             options[i] = option; Controls.Add(option);
         }
-        options[0].Checked = true;
+        Select(0, false);
+        LayoutOptions();
     }
     private Font BoldFont
     {
@@ -155,7 +163,12 @@ internal sealed class SegmentedChoice : Control
     }
     protected override void OnResize(EventArgs e)
     {
-        base.OnResize(e); if (options == null) return;
+        base.OnResize(e);
+        LayoutOptions();
+    }
+    private void LayoutOptions()
+    {
+        if (options == null) return;
         int inset = SwitchMode ? 0 : (int)Math.Round(3 * ScaleFactor);
         int width = Math.Max(0, ClientSize.Width - 2 * inset);
         for (int i = 0; i < options.Length; i++)
@@ -211,9 +224,8 @@ internal sealed class SegmentedChoice : Control
         var thumb = new RectangleF(segInset + indicator.Value * segW, segInset, segW, Math.Max(1f, Height - 2f * segInset));
         float thumbRadius = 5f * ScaleFactor;
         if (!Colors.Dark) Ui.Lift(g, thumb, thumbRadius, 12);
-        Color thumbFill = Colors.Dark ? Ui.Blend(Colors.Surface, Colors.Ink, 0.08f) : Colors.Surface;
-        Ui.Fill(g, thumbFill, thumb, thumbRadius);
-        Ui.Stroke(g, Colors.Dark ? Colors.BorderStrong : Colors.Line, thumb, thumbRadius, 1f);
+        Ui.Fill(g, Colors.SegmentFill, thumb, thumbRadius);
+        Ui.Stroke(g, Ui.Blend(Colors.Accent, Colors.Line, Colors.Dark ? 0.35f : 0.55f), thumb, thumbRadius, 1f);
     }
     protected override void OnPaint(PaintEventArgs e) { DrawTrack(e.Graphics); }
     protected override void OnInvalidated(InvalidateEventArgs e) { base.OnInvalidated(e); if (options != null) foreach (var option in options) option.Invalidate(); }
@@ -265,10 +277,10 @@ internal sealed class SegmentedChoice : Control
             if (!group.SwitchMode)
             {
                 Color textColor = Checked
-                    ? (group.Colors.Dark ? group.Colors.Ink : group.Colors.Accent)
+                    ? group.Colors.SegmentInk
                     : (group.hoveredIndex == index ? group.Colors.Ink : group.Colors.Muted);
                 TextRenderer.DrawText(e.Graphics, Text, Checked ? group.BoldFont : group.Font, ClientRectangle, textColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 if (Focused && ShowFocusCues) Ui.Focus(e.Graphics, ClientRectangle, group.Colors.Accent, group.ScaleFactor, 5f);
             }
         }

@@ -197,12 +197,16 @@ internal sealed class HoverPopover : Form
                 var item = snapshot.Items[i];
                 int y = Px(HeaderHeight + i * RowHeight + 4, scale), line = Px(21, scale);
                 int valueWidth = Px(112, scale), badgeWidth = Px(33, scale);
-                int badgeX = right - valueWidth - badgeWidth - Px(6, scale);
+                int measured = TextRenderer.MeasureText(g, item.FormattedValue, value, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+                int valueX = right - Math.Min(valueWidth, measured);
+                int badgeX = valueX - badgeWidth - Px(8, scale);
+                int nameRight = item.Severity == ThresholdLevel.Normal ? valueX : badgeX;
                 Color valueColor = item.Severity == ThresholdLevel.Critical ? colors.Critical
                     : item.Severity == ThresholdLevel.Warn ? colors.Warn : colors.Ink;
-                TextRenderer.DrawText(g, item.Name, label, new Rectangle(pad, y, badgeX - pad - Px(6, scale), line),
+                TextRenderer.DrawText(g, item.Name, label, new Rectangle(pad, y, nameRight - pad - Px(8, scale), line),
                     colors.Muted, colors.Surface, TextFlags);
-                TextRenderer.DrawText(g, item.FormattedValue, value, new Rectangle(right - valueWidth, y, valueWidth, line),
+                TextRenderer.DrawText(g, item.FormattedValue, value, new Rectangle(valueX, y, Math.Max(1, right - valueX), line),
                     valueColor, colors.Surface, TextFlags | TextFormatFlags.Right);
 
                 if (item.Severity != ThresholdLevel.Normal)

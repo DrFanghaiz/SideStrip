@@ -39,7 +39,32 @@ internal sealed partial class SettingsForm : Form
     private readonly GroupOrderStrip groupStrip = new GroupOrderStrip();
     private readonly SegmentedChoice thresholdScope = new SegmentedChoice(new[] { "已选指标", "全部指标" });
     private readonly ActionButton thresholdClear = new ActionButton(), thresholdPreset = new ActionButton();
-    private readonly Panel statusFrame = new Panel();
+    private readonly Panel statusFrame = new Panel(), mainOptions = new Panel { AutoScroll = true },
+        styleOptions = new Panel { AutoScroll = true }, hardwareOptions = new Panel { AutoScroll = true };
+    private static readonly string[] DockEdges = { "Top", "Bottom" }, Alignments = { "Left", "Center", "Spread" },
+        Densities = { "Compact", "Standard", "Comfortable" }, PillActions = { "TaskManager", "Settings", "None" },
+        NetworkModes = { "Physical", "All", "Adapter" };
+    private static readonly int[] Opacities = { 75, 85, 95, 100 }, ThresholdHolds = { 0, 3, 5, 10 };
+    private readonly SegmentedChoice mainDockEdgeChoice = new SegmentedChoice(new[] { "屏幕顶部", "屏幕底部" }),
+        dockEdgeChoice = new SegmentedChoice(new[] { "顶部", "底部" }),
+        barAlignChoice = new SegmentedChoice(new[] { "左对齐", "居中", "两端分散" }),
+        barDensityChoice = new SegmentedChoice(new[] { "紧凑", "标准", "舒适" }),
+        barOpacityChoice = new SegmentedChoice(new[] { "75%", "85%", "95%", "100%" }),
+        microBarsChoice = new SegmentedChoice(new[] { "关", "开" }) { SwitchMode = true },
+        pillClickChoice = new SegmentedChoice(new[] { "任务管理器", "打开设置", "无" }),
+        fullscreenHideChoice = new SegmentedChoice(new[] { "关", "开" }) { SwitchMode = true },
+        metricFilterChoice = new SegmentedChoice(new[] { "全部", "仅已选" }),
+        thresholdHoldChoice = new SegmentedChoice(new[] { "立即", "3 秒", "5 秒", "10 秒" }),
+        networkModeChoice = new SegmentedChoice(new[] { "仅物理网卡", "全部网卡", "指定网卡" });
+    private readonly ThemedComboBox networkAdapterPicker = new ThemedComboBox();
+    private readonly ActionButton metricPresets = new ActionButton(), exportConfig = new ActionButton(), importConfig = new ActionButton();
+    private readonly GlyphButton clearSearch = new GlyphButton { Glyph = "close" };
+    private Label pillClickLabel, fullscreenHideLabel, fullscreenHint, mainDockEdgeLabel, dockEdgeLabel, barAlignLabel,
+        barDensityLabel, barOpacityLabel, microBarsLabel, thresholdHoldLabel, networkModeLabel, networkAdapterLabel, networkNote;
+    private int hoverColumn = -1;
+    private string statusNote;
+    private int customBarOpacity;
+    private float customBarSize;
     private readonly Panel summary = new Panel(), detailPanel = new Panel(), gridHost = new Panel(), legacy = new Panel(), searchFrame = new Panel();
     private readonly Label[] pageTitles = new Label[6], pageDescs = new Label[6];
     private readonly Label layoutPreview = new Label(), resultCount = new Label(), emptyState = new Label(), status = new Label(), discoveryStatus = new Label(), context = new Label();
@@ -183,8 +208,7 @@ internal sealed partial class SettingsForm : Form
         ButtonAt(actionBar, cancel, "cancel", "取消", 0, 13, 76); cancel.Click += delegate { Close(); };
         ButtonAt(actionBar, applyButton, "apply", "应用", 0, 13, 76); applyButton.Tinted = true; applyButton.Click += delegate { Save(false); };
         ButtonAt(actionBar, done, "save", "完成", 0, 13, 84); done.Primary = true; done.Click += delegate { Save(true); };
-        more.Enabled = monitorMenu != null && monitorMenu.Items.Count > 0;
-        tips.SetToolTip(more, "隐藏、恢复或退出 SideStrip");
+        tips.SetToolTip(more, "导入、导出配置和管理横条");
         CancelButton = cancel;
         FormClosing += (sender, e) => {
             if (e.CloseReason != CloseReason.UserClosing || closeConfirmed || !initialized || !IsChanged()) return;
@@ -206,14 +230,6 @@ internal sealed partial class SettingsForm : Form
         ButtonAt(legacy, removeResults, "removeResults", "取消勾选", 0, 160, 160);
         addResults.Click += delegate { if (!FinishEdit()) return; foreach (var metric in Filtered()) if (!selectedIds.Contains(metric.Id)) selectedIds.Add(metric.Id); NormalizeSelectedOrder(); RebuildGrid(); Changed(); };
         removeResults.Click += delegate { if (!FinishEdit()) return; var ids = new HashSet<string>(Filtered().Select(m => m.Id), StringComparer.Ordinal); selectedIds.RemoveAll(ids.Contains); NormalizeSelectedOrder(); RebuildGrid(); Changed(); };
-        searchFrame.SetBounds(P(0), P(200), P(264), P(32)); legacy.Controls.Add(searchFrame);
-        search.Name = "metricSearch"; search.AccessibleName = "搜索指标或设备"; search.BorderStyle = BorderStyle.None; search.Font = bodyFont;
-        search.SetBounds(P(40), P(8), P(208), P(16)); searchFrame.Controls.Add(search);
-        searchHint = LabelAt(searchFrame, "搜索指标或设备", 40, 8, 208, 16, bodyFont);
-        searchHint.Cursor = Cursors.IBeam; searchHint.Click += delegate { search.Focus(); }; searchFrame.Click += delegate { search.Focus(); };
-        search.GotFocus += delegate { searchFrame.Invalidate(); searchHint.Visible = false; };
-        search.LostFocus += delegate { searchFrame.Invalidate(); searchHint.Visible = search.Text.Length == 0; };
-        search.TextChanged += delegate { searchHint.Visible = search.Text.Length == 0 && !search.Focused; };
         ComboAt(legacy, groupFilter, "groupFilter", "指标分类", 0, 240, 320);
         ComboAt(legacy, deviceFilter, "deviceFilter", "设备筛选", 0, 280, 320);
         ButtonAt(legacy, clearFilters, "clearFilters", "清除", 0, 320, 80); clearFilters.Quiet = true;
@@ -226,14 +242,29 @@ internal sealed partial class SettingsForm : Form
         scope.SelectedIndexChanged += delegate { if (!initialized) return; if (scope.SelectedIndex == 0) { search.Text = ""; groupFilter.SelectedIndex = deviceFilter.SelectedIndex = 0; } RebuildGrid(); };
         search.TextChanged += delegate { if (initialized) RebuildGrid(); };
         groupFilter.SelectionChangeCommitted += delegate { if (initialized) RebuildGrid(); }; deviceFilter.SelectionChangeCommitted += delegate { if (initialized) RebuildGrid(); };
-        themeChoice.SelectedIndexChanged += delegate { ApplyPalette(); Changed(); };
-        accentChoice.SelectedIndexChanged += delegate { ApplyPalette(); Changed(); };
-        intervalChoice.SelectedIndexChanged += delegate { if (initialized) Changed(); };
+        themeChoice.SelectedIndexChanged += delegate { if (!updating) { ApplyPalette(); Changed(); } };
+        accentChoice.SelectedIndexChanged += delegate { if (!updating) { ApplyPalette(); Changed(); } };
+        foreach (var choice in new[] { intervalChoice, barSize, barWeight, barAlignChoice, barDensityChoice, barOpacityChoice,
+            microBarsChoice, pillClickChoice, fullscreenHideChoice, autoStartChoice, trayDoubleChoice })
+            choice.SelectedIndexChanged += delegate { if (initialized && !updating) Changed(); };
+        mainDockEdgeChoice.SelectedIndexChanged += delegate { SyncDockEdge(mainDockEdgeChoice, dockEdgeChoice); };
+        dockEdgeChoice.SelectedIndexChanged += delegate { SyncDockEdge(dockEdgeChoice, mainDockEdgeChoice); };
+        thresholdHoldChoice.SelectedIndexChanged += delegate {
+            if (!initialized || updating) return;
+            draft.ThresholdHoldSec = ThresholdHolds[thresholdHoldChoice.SelectedIndex]; Changed();
+        };
+        networkModeChoice.SelectedIndexChanged += delegate {
+            if (!initialized || updating) return;
+            draft.NetworkMode = NetworkModes[networkModeChoice.SelectedIndex];
+            networkAdapterPicker.Enabled = draft.NetworkMode == "Adapter"; Changed();
+        };
+        networkAdapterPicker.SelectionChangeCommitted += delegate { draft.NetworkAdapterId = SelectedKey(networkAdapterPicker); Changed(); };
         mainMonitor.SelectionChangeCommitted += delegate { if (initialized) OnMonitorComboChanged(mainMonitor, monitor); };
         monitor.SelectionChangeCommitted += delegate { if (initialized) OnMonitorComboChanged(monitor, mainMonitor); };
         gpu.SelectionChangeCommitted += delegate { if (initialized) Changed(); };
         Resize += delegate { if (initialized) Arrange(); };
 
+        LoadUpgradeControls(current);
         initialized = true; RefreshGroupPicker(); Arrange(); if (initialPage < 0) ShowPage(); else SelectPage(initialPage); ApplyPalette(); UpdateMetrics(metrics, message, false); UpdatePreview(); UpdateStatus();
     }
 
@@ -275,7 +306,9 @@ internal sealed partial class SettingsForm : Form
         actionBar.BackColor = colors.Surface;
         dismiss.Colors = colors; dismiss.BackColor = colors.Background; dismiss.ForeColor = colors.Muted; dismiss.Invalidate();
         foreach (Control control in actionBar.Controls) { control.BackColor = colors.Surface; if (control is Label) control.ForeColor = colors.Muted; else control.ForeColor = colors.Ink; }
-        searchFrame.BackColor = colors.Surface; search.BackColor = colors.Surface; search.ForeColor = colors.Ink;
+        searchFrame.BackColor = colors.Background; search.BackColor = colors.Surface; search.ForeColor = colors.Ink;
+        clearSearch.BackColor = colors.Surface;
+        foreach (var panel in new[] { mainOptions, styleOptions, hardwareOptions }) Ui.ThemeScrollbars(panel, colors.Dark);
         searchHint.BackColor = colors.Surface; searchHint.ForeColor = colors.Muted;
 
         grid.BackgroundColor = colors.Surface; grid.GridColor = Ui.Blend(colors.Line, colors.Surface, 0.35f);

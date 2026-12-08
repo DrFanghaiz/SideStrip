@@ -39,7 +39,7 @@ internal sealed class Palette
             BorderStrong = Color.FromArgb(58, 67, 84),
             Accent = Color.FromArgb(91, 155, 255),
             Action = Color.FromArgb(37, 99, 235),
-            ActionHover = Color.FromArgb(59, 130, 246),
+            ActionHover = Color.FromArgb(39, 103, 235),
             ActionPressed = Color.FromArgb(29, 78, 216),
             ActionInk = Color.White,
             Hover = Color.FromArgb(35, 42, 54),
@@ -81,6 +81,9 @@ internal sealed class Palette
             Track = Color.FromArgb(234, 239, 245)
         };
     }
+
+    public Color SegmentFill { get { return Dark ? Color.FromArgb(37, 56, 88) : Surface; } }
+    public Color SegmentInk { get { return Dark ? Color.White : Accent; } }
 
     public Color PillFill(bool hovered, ThresholdLevel severity)
     {
@@ -353,6 +356,13 @@ internal static class Ui
                 }
             }
             else if (name == "down") g.DrawLines(p, new[] { new PointF(7, 10), new PointF(12, 15), new PointF(17, 10) });
+            else if (name == "search") { g.DrawEllipse(p, 4, 4, 11, 11); g.DrawLine(p, 14, 14, 20, 20); }
+            else if (name == "left" || name == "right")
+            {
+                int tip = name == "left" ? 5 : 19, wing = name == "left" ? 10 : 14;
+                g.DrawLine(p, 5, 12, 19, 12);
+                g.DrawLines(p, new[] { new PointF(wing, 7), new PointF(tip, 12), new PointF(wing, 17) });
+            }
             else if (name == "up") g.DrawLines(p, new[] { new PointF(7, 14), new PointF(12, 9), new PointF(17, 14) });
             else if (name == "info") { g.DrawEllipse(p, 3, 3, 18, 18); g.DrawLine(p, 12, 11, 12, 17); g.DrawEllipse(p, 11.5f, 7, 1, 1); }
             else if (name == "sun") { g.DrawEllipse(p, 8, 8, 8, 8); for (int i = 0; i < 8; i++) { double a = i * Math.PI / 4; g.DrawLine(p, 12 + (float)Math.Cos(a) * 8, 12 + (float)Math.Sin(a) * 8, 12 + (float)Math.Cos(a) * 10, 12 + (float)Math.Sin(a) * 10); } }

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
 
 internal sealed partial class SettingsForm
 {
@@ -15,9 +16,12 @@ internal sealed partial class SettingsForm
 
     private void ShowMoreMenu()
     {
-        if (monitorMenu == null || monitorMenu.Items.Count == 0) return;
-        var items = new List<PopupMenu.Item>();
-        foreach (ToolStripItem entry in monitorMenu.Items)
+        var items = new List<PopupMenu.Item> {
+            new PopupMenu.Item("导出配置…", ExportConfigFile, false),
+            new PopupMenu.Item("导入配置…", ImportConfigFile, false)
+        };
+        if (monitorMenu != null && monitorMenu.Items.Count > 0) items.Add(PopupMenu.Item.Line());
+        if (monitorMenu != null) foreach (ToolStripItem entry in monitorMenu.Items)
         {
             if (entry is ToolStripSeparator) { items.Add(PopupMenu.Item.Line()); continue; }
             var menuEntry = entry as ToolStripMenuItem;
@@ -40,27 +44,33 @@ internal sealed partial class SettingsForm
     {
         var next = draft.Copy(); next.MetricIds = selectedIds.ToArray(); next.Theme = ThemeChoice; next.Accent = AccentChoice; next.IntervalMs = Intervals[intervalChoice.SelectedIndex];
         var fontChoice = barFont.SelectedItem as Choice; next.BarFont = fontChoice == null || string.IsNullOrEmpty(fontChoice.Key) ? "Segoe UI" : fontChoice.Key;
-        next.BarFontSize = BarSizes[Math.Max(0, Math.Min(BarSizes.Length - 1, barSize.SelectedIndex))]; next.BarFontBold = barWeight.SelectedIndex == 1;
+        next.BarFontSize = barSize.SelectedIndex < BarSizes.Length ? BarSizes[barSize.SelectedIndex] : customBarSize;
+        next.BarFontBold = barWeight.SelectedIndex == 1;
         next.AutoStart = autoStartChoice.SelectedIndex == 1; next.ShowTrayIcon = trayIconChoice.SelectedIndex == 1;
         next.TrayDoubleClick = trayDoubleChoice.SelectedIndex; next.ClickThrough = clickThroughChoice.SelectedIndex == 1;
         next.Thresholds = draft.Thresholds.ToDictionary(p => p.Key, p => p.Value.Copy(), StringComparer.Ordinal);
         var chosen = monitor.SelectedItem as MonitorChoice;
-        if (chosen == null)
-        {
-            next.MonitorId = original.MonitorId; next.MonitorPath = original.MonitorPath; next.MonitorName = original.MonitorName;
-        }
-        else if (!chosen.IsOffline && string.IsNullOrEmpty(original.MonitorPath)
-            && !string.IsNullOrEmpty(original.MonitorId)
-            && string.Equals(chosen.MonitorId, original.MonitorId, StringComparison.OrdinalIgnoreCase))
-        {
-            next.MonitorId = original.MonitorId; next.MonitorPath = ""; next.MonitorName = original.MonitorName ?? "";
-        }
-        else
+        if (chosen != null && !SameMonitorChoice(draft, chosen))
         {
             next.MonitorId = chosen.MonitorId; next.MonitorPath = chosen.MonitorPath; next.MonitorName = chosen.MonitorName;
         }
+        next.DockEdge = DockEdges[dockEdgeChoice.SelectedIndex];
+        next.BarAlign = Alignments[barAlignChoice.SelectedIndex];
+        next.BarDensity = Densities[barDensityChoice.SelectedIndex];
+        next.BarOpacity = barOpacityChoice.SelectedIndex < Opacities.Length ? Opacities[barOpacityChoice.SelectedIndex] : customBarOpacity;
+        next.PillClickAction = PillActions[pillClickChoice.SelectedIndex];
+        next.ShowMicroBars = microBarsChoice.SelectedIndex == 1;
+        next.AutoHideFullscreen = fullscreenHideChoice.SelectedIndex == 1;
         next.GpuId = SelectedKey(gpu); return next;
     }
+    private static bool SameMonitorChoice(AppSettings saved, MonitorChoice chosen)
+    {
+        if (DisplayMonitors.IsAuto(saved)) return chosen.MonitorId.Length == 0;
+        if (saved.MonitorPath.Length != 0)
+            return string.Equals(saved.MonitorPath, chosen.MonitorPath, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(saved.MonitorId, chosen.MonitorId, StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool IsChanged()
     {
         var next = CurrentDraft();
@@ -75,6 +85,7 @@ internal sealed partial class SettingsForm
             || next.ThresholdHoldSec != original.ThresholdHoldSec
             || next.NetworkMode != original.NetworkMode || next.NetworkAdapterId != original.NetworkAdapterId
             || !SameMonitor(next, original) || next.GpuId != original.GpuId || next.IntervalMs != original.IntervalMs
+            || next.WindowX != original.WindowX || next.WindowY != original.WindowY
             || !StripLayout.OrderGroups(next.GroupOrder).SequenceEqual(StripLayout.OrderGroups(original.GroupOrder))
             || !next.MetricIds.SequenceEqual(original.MetricIds)
             || next.MetricStyles.Count != original.MetricStyles.Count
@@ -157,20 +168,171 @@ internal sealed partial class SettingsForm
     private void MoveGroup(int direction)
     {
         int index = groupPicker.SelectedIndex;
-        string[] order = StripLayout.OrderGroups(draft.GroupOrder);
-        int target = index + direction;
-        if (index < 0 || index >= order.Length || target < 0 || target >= order.Length) return;
-        string moved = order[index]; order[index] = order[target]; order[target] = moved;
-        draft.GroupOrder = order;
-        string label = GroupLabel(moved);
+        ReorderGroups(index, index + direction);
+    }
+
+    private void ReorderGroups(int from, int to)
+    {
+        var order = new List<string>(StripLayout.OrderGroups(draft.GroupOrder));
+        if (from < 0 || from >= order.Count || to < 0 || to >= order.Count || from == to) return;
+        string moved = order[from];
+        order.RemoveAt(from); order.Insert(to, moved);
+        draft.GroupOrder = order.ToArray();
         RefreshGroupPicker();
-        for (int i = 0; i < groupPicker.Items.Count; i++)
-            if (Convert.ToString(groupPicker.Items[i]) == label) { groupPicker.SelectedIndex = i; break; }
-        SyncGroupStrip();
+        SelectGroupByKey(moved);
         Changed();
     }
 
-    private void Changed() { formError = null; UpdatePreview(); UpdateStatus(); }
+    private void SyncDockEdge(SegmentedChoice source, SegmentedChoice mirror)
+    {
+        if (!initialized || updating) return;
+        if (mirror.SelectedIndex != source.SelectedIndex) mirror.SelectedIndex = source.SelectedIndex;
+        else Changed();
+    }
+
+    private void LoadUpgradeControls(AppSettings settings)
+    {
+        mainDockEdgeChoice.SelectedIndex = dockEdgeChoice.SelectedIndex = Array.IndexOf(DockEdges, settings.DockEdge);
+        barAlignChoice.SelectedIndex = Array.IndexOf(Alignments, settings.BarAlign);
+        barDensityChoice.SelectedIndex = Array.IndexOf(Densities, settings.BarDensity);
+        customBarOpacity = settings.BarOpacity; customBarSize = settings.BarFontSize;
+        int opacity = Array.IndexOf(Opacities, settings.BarOpacity);
+        var opacityLabels = Opacities.Select(n => n + "%");
+        barOpacityChoice.SetLabels((opacity < 0 ? opacityLabels.Concat(new[] { settings.BarOpacity + "%" }) : opacityLabels).ToArray());
+        barOpacityChoice.SelectedIndex = opacity < 0 ? Opacities.Length : opacity;
+        int fontSize = Array.IndexOf(BarSizes, settings.BarFontSize);
+        var sizeLabels = BarSizes.Select(n => n.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+        barSize.SetLabels((fontSize < 0 ? sizeLabels.Concat(new[] { settings.BarFontSize.ToString("0.##") }) : sizeLabels).ToArray());
+        barSize.SelectedIndex = fontSize < 0 ? BarSizes.Length : fontSize;
+        microBarsChoice.SelectedIndex = settings.ShowMicroBars ? 1 : 0;
+        pillClickChoice.SelectedIndex = Array.IndexOf(PillActions, settings.PillClickAction);
+        fullscreenHideChoice.SelectedIndex = settings.AutoHideFullscreen ? 1 : 0;
+        thresholdHoldChoice.SelectedIndex = Array.IndexOf(ThresholdHolds, settings.ThresholdHoldSec);
+        networkModeChoice.SelectedIndex = Array.IndexOf(NetworkModes, settings.NetworkMode);
+        networkAdapterPicker.Enabled = settings.NetworkMode == "Adapter";
+        PopulateNetworkAdapters(settings.NetworkAdapterId);
+    }
+
+    private void PopulateNetworkAdapters(string savedId)
+    {
+        networkAdapterPicker.Items.Clear();
+        networkAdapterPicker.Items.Add(new Choice("", "请选择网卡"));
+        foreach (var adapter in NetworkSampler.ListAdapters())
+        {
+            string text = adapter.Alias + (adapter.IsPhysical ? " [物理]" : " [虚拟]") +
+                (adapter.IsUp ? " · 在线 · " : " · 离线 · ") + adapter.Description;
+            networkAdapterPicker.Items.Add(new Choice(adapter.Id, text));
+        }
+        SelectChoice(networkAdapterPicker, savedId);
+        if (SelectedKey(networkAdapterPicker) != savedId)
+        {
+            networkAdapterPicker.Items.Add(new Choice(savedId, "已保存网卡 · 暂不可用 · " + savedId));
+            networkAdapterPicker.SelectedIndex = networkAdapterPicker.Items.Count - 1;
+        }
+        if (networkAdapterPicker.SelectedIndex < 0) networkAdapterPicker.SelectedIndex = 0;
+    }
+
+    private static readonly string[] PresetNames = { "精简办公（5 项）", "游戏监控（9 项）", "全能硬件（14 项）", "恢复默认（11 项）" };
+    private static readonly string[][] PresetIds = {
+        new[] { "CPU.Load", "GPU.Load", "MEM.Load", "NET.Down", "NET.Up" },
+        new[] { "CPU.Load", "CPU.CoreMax", "CPU.Temp", "GPU.Load", "GPU.Temp", "GPU.VRAM", "GPU.Power", "FPS", "MEM.Load" },
+        new[] { "CPU.Load", "CPU.Temp", "CPU.Power", "GPU.Load", "GPU.Temp", "GPU.VRAM", "GPU.Power", "MEM.Load",
+            "DISK.Read", "DISK.Write", "NET.Down", "NET.Up", "DATA.DayDown", "DASH.Uptime" },
+        MetricCatalog.DefaultLiteIds()
+    };
+
+    private void ShowMetricPresets()
+    {
+        var items = PresetNames.Select((name, index) => new PopupMenu.Item(name, delegate { ApplyMetricPreset(index); }, false)).ToList();
+        new PopupMenu(items).ShowAt(metricPresets, this, colors, scale, bodyFont);
+    }
+
+    private void ApplyMetricPreset(int index)
+    {
+        formError = null;
+        if (!FinishEdit() || formError != null) return;
+        selectedIds.Clear(); selectedIds.AddRange(PresetIds[index]);
+        draft.MetricIds = selectedIds.ToArray();
+        otherRows.Clear();
+        RebuildGrid(); RefreshThresholds(); Changed();
+        ShowStatusNote("已套用" + PresetNames[index]);
+    }
+
+    internal string ExportDraftJson()
+    {
+        var next = CurrentDraft();
+        next.Validate();
+        return new JavaScriptSerializer().Serialize(next);
+    }
+
+    internal void ImportDraftJson(string json)
+    {
+        var next = AppSettings.Parse(json);
+        grid.CancelEdit(); thresholdGrid.CancelEdit();
+        updating = true;
+        draft = next;
+        selectedIds.Clear(); selectedIds.AddRange(next.MetricIds); otherRows.Clear();
+        themeChoice.SelectedIndex = Array.IndexOf(Themes, next.Theme);
+        accentChoice.SelectedIndex = next.Accent == "Claude" ? 1 : 0;
+        intervalChoice.SelectedIndex = Array.IndexOf(Intervals, next.IntervalMs);
+        SelectChoice(barFont, next.BarFont);
+        if (SelectedKey(barFont) != next.BarFont)
+        {
+            barFont.Items.Add(new Choice(next.BarFont, next.BarFont));
+            barFont.SelectedIndex = barFont.Items.Count - 1;
+        }
+        barWeight.SelectedIndex = next.BarFontBold ? 1 : 0;
+        autoStartChoice.SelectedIndex = next.AutoStart ? 1 : 0;
+        trayIconChoice.SelectedIndex = next.ShowTrayIcon ? 1 : 0;
+        trayDoubleChoice.SelectedIndex = next.TrayDoubleClick;
+        clickThroughChoice.SelectedIndex = next.ClickThrough ? 1 : 0;
+        PopulateMonitorCombos(next.MonitorId, next.MonitorPath, next.MonitorName);
+        RebuildChoices(next.GpuId);
+        LoadUpgradeControls(next);
+        updating = false;
+        RefreshGroupPicker(); ApplyPalette(); RebuildGrid(); RefreshThresholds(); Changed();
+        ShowStatusNote("已导入配置草稿，点击“应用”或“完成”生效");
+    }
+
+    private void ExportConfigFile()
+    {
+        formError = null;
+        if (!FinishEdit() || formError != null) return;
+        try
+        {
+            string json = ExportDraftJson();
+            using (var dialog = new SaveFileDialog { Filter = "SideStrip 配置 (*.json)|*.json", FileName = "SideStrip-settings.json" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                File.WriteAllText(dialog.FileName, json);
+            }
+            ShowStatusNote("已导出当前配置草稿");
+        }
+        catch (ArgumentException error) { ShowError("无法导出配置：" + error.Message); }
+        catch (IOException error) { ShowError("无法导出配置：" + error.Message); }
+        catch (UnauthorizedAccessException error) { ShowError("无法导出配置：" + error.Message); }
+    }
+
+    private void ImportConfigFile()
+    {
+        formError = null;
+        if (!FinishEdit() || formError != null) return;
+        using (var dialog = new OpenFileDialog { Filter = "SideStrip 配置 (*.json)|*.json", CheckFileExists = true })
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try { ImportDraftJson(File.ReadAllText(dialog.FileName)); }
+            catch (ArgumentException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (InvalidOperationException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (FormatException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (InvalidCastException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (InvalidDataException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (IOException error) { ShowError("无法导入配置：" + error.Message); }
+            catch (UnauthorizedAccessException error) { ShowError("无法导入配置：" + error.Message); }
+        }
+    }
+
+    private void ShowStatusNote(string message) { statusNote = message; UpdateStatus(); }
+    private void Changed() { formError = statusNote = null; UpdatePreview(); UpdateStatus(); }
     private void UpdatePreview()
     {
         if (!initialized) return;
@@ -224,10 +386,10 @@ internal sealed partial class SettingsForm
         discoveryStatus.Text = discovering ? "正在发现设备与传感器…" : hardwareError ?? ("指标库 " + catalogue.Count + " 项。连接设备后可在此刷新。");
         discoveryStatus.ForeColor = hardwareError != null ? colors.Warning : colors.Muted;
         bool changed = IsChanged() || grid.IsCurrentCellDirty || thresholdGrid.IsCurrentCellDirty; applyButton.Enabled = changed && selectedIds.Count != 0; done.Enabled = selectedIds.Count != 0;
-        string label = formError ?? (changed ? "有未应用的更改" : "已应用");
+        string label = formError ?? statusNote ?? (changed ? "有未应用的更改" : "已应用");
         status.Text = "● " + label;
         status.ForeColor = formError != null ? colors.Warning : changed ? colors.Accent : colors.Muted;
-        status.AccessibleDescription = formError ?? lastMessage; tips.SetToolTip(status, formError ?? lastMessage);
+        status.AccessibleDescription = formError ?? statusNote ?? lastMessage; tips.SetToolTip(status, status.AccessibleDescription);
     }
     private void ShowError(string message) { formError = message; UpdateStatus(); }
     public void ForceClose() { closeConfirmed = true; Close(); }
@@ -247,7 +409,7 @@ internal sealed partial class SettingsForm
         catch (UnauthorizedAccessException error) { ShowError("无法写入设置：" + error.Message); return; }
         catch (System.ComponentModel.Win32Exception error) { ShowError("无法应用：" + error.Message); return; }
         catch (InvalidOperationException error) { ShowError("无法应用：" + error.Message); return; }
-        formError = null; UpdateStatus(); if (close) Close();
+        formError = statusNote = null; UpdateStatus(); if (close) Close();
     }
 
     private void PopulateMonitorCombos(string targetId, string targetPath, string targetName)

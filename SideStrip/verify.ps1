@@ -6,6 +6,7 @@ $suites = [ordered]@{
     'v0.6' = 'settings-checks'
     'v0.7' = 'settings-apply-checks'
     'v0.8' = 'strip-upgrade-checks'
+    'v0.9' = 'v24-ui-checks'
 }
 $passed = $failed = $skipped = $suiteErrors = 0
 $verification = Join-Path $PSScriptRoot 'verification'

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 // Shared capsule measurement and drawing for both the live MonitorBar and StripPreview.
@@ -395,6 +396,21 @@ internal sealed class StripPreview : Control
         float bezelRadius = 8f * ScaleFactor;
         Ui.Fill(g, Colors.Track, card, bezelRadius);
 
+        if (draft.BarOpacity == 100) DrawStrip(g, card, bezelRadius, factor);
+        else using (var bitmap = new Bitmap(Width, Height))
+        using (var layer = Graphics.FromImage(bitmap))
+        using (var attributes = new ImageAttributes())
+        {
+            layer.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawStrip(layer, card, bezelRadius, factor);
+            attributes.SetColorMatrix(new ColorMatrix { Matrix33 = draft.BarOpacity / 100f });
+            g.DrawImage(bitmap, ClientRectangle, 0, 0, Width, Height, GraphicsUnit.Pixel, attributes);
+        }
+        Ui.Stroke(g, Colors.Line, card, bezelRadius, 1f);
+    }
+
+    private void DrawStrip(Graphics g, RectangleF card, float bezelRadius, float factor)
+    {
         int barH = Math.Min(Height, Math.Max(1, (int)Math.Round(layout.Height * factor)));
         bool dockBottom = draft.DockEdge == "Bottom";
         int offsetY = dockBottom ? Height - barH : 0;
@@ -424,7 +440,6 @@ internal sealed class StripPreview : Control
             Ui.Icon(g, "more", Colors.Muted, Width - (int)Math.Round(26 * drawScale), insetY, icon);
             g.Restore(state);
         }
-        Ui.Stroke(g, Colors.Line, card, bezelRadius, 1f);
     }
 
     private Color ThresholdColor(string id, MetricInfo item)
