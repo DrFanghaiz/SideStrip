@@ -11,16 +11,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $sensorRuntime 'LibreHardwareMonitor
 }
 New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
 if (-not (Test-Path -LiteralPath $IconPath)) { throw "Missing application icon: $IconPath" }
+$sources = Get-ChildItem -Path (Join-Path $PSScriptRoot 'src') -Filter '*.cs' -File -Recurse |
+    Sort-Object FullName | Select-Object -ExpandProperty FullName
 & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ /utf8output `
     ('/win32manifest:' + (Join-Path $PSScriptRoot 'app.manifest')) `
     ('/win32icon:' + $IconPath) `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
     ('/r:' + (Join-Path $sensorRuntime 'LibreHardwareMonitorLib.dll')) `
     ('/out:' + (Join-Path $OutputPath 'SideStrip.exe')) `
-    (Join-Path $PSScriptRoot 'AssemblyInfo.cs') (Join-Path $PSScriptRoot 'Native.cs') (Join-Path $PSScriptRoot 'SideStrip.cs') `
-    (Join-Path $PSScriptRoot 'AppSettings.cs') (Join-Path $PSScriptRoot 'Appearance.cs') `
-    (Join-Path $PSScriptRoot 'SettingsForm.cs') (Join-Path $PSScriptRoot 'SettingsControls.cs') (Join-Path $PSScriptRoot 'HardwareSensors.cs') `
-    (Join-Path $PSScriptRoot 'Metrics.cs') (Join-Path $PSScriptRoot 'StripLayout.cs') (Join-Path $PSScriptRoot 'DiskMetrics.cs')
+    @sources
 if ($LASTEXITCODE -ne 0) { throw 'SideStrip compilation failed.' }
 Get-ChildItem -LiteralPath $sensorRuntime -Filter '*.dll' -File | Copy-Item -Destination $OutputPath -Force
 $exe = Get-Item -LiteralPath (Join-Path $OutputPath 'SideStrip.exe')

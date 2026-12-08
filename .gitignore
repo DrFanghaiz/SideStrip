@@ -12,6 +12,8 @@ SideStrip/releases/
 # ---- Verification: browser profile and compiled test harnesses ----
 SideStrip/verification/edge-profile/
 SideStrip/verification/**/settings-build/
+SideStrip/verification/**/perf-build/
+SideStrip/verification/**/out/
 SideStrip/verification/**/layout-checks-runtime/
 SideStrip/verification/**/compact-checks-runtime/
 SideStrip/verification/**/settings-checks-runtime/

@@ -29,13 +29,13 @@
 | DASH | 主机名、当前时间、运行时间、内网 IP |
 | CPU | 使用率、温度、频率、功耗、电压、风扇、水泵 |
 | GPU | 使用率、温度、频率、功耗、风扇、显存 |
-| HOST | 内存占用、FPS（占位）、主板温度、磁盘温度、机箱风扇 |
+| HOST | 内存占用、FPS、主板温度、磁盘温度、机箱风扇 |
 | BAT | 电量、功耗、电压、电流 |
 | DISK | 磁盘读取、磁盘写入 |
 | NET | 上传、下载 |
-| DATA | 今日上传、今日下载（占位） |
+| DATA | 今日上传、今日下载 |
 
-持续采样时，LibreHardwareMonitor 只更新已选硬件组；已选硬件组变化时采集会话随之关闭重建，释放未用组的驱动句柄。PDH 磁盘查询仅在选用磁盘指标时保留，网络合计按需读取。CPU 名称及设备 ID 在发现后缓存，即使未选 CPU 硬件采样组，常用项仍保留设备身份。管理员会话历史证据为 **209 个 LHM 原始传感器**（`verification/v0.5/admin-validation-20261014/`）；它不代表每台机器的目录数量或可读性保证。
+持续采样时，LibreHardwareMonitor 只更新已选硬件组；已选硬件组变化时采集会话随之关闭重建，释放未用组的驱动句柄。PDH 磁盘查询仅在选用磁盘指标时保留，网络合计按需读取。CPU 名称及设备 ID 在发现后缓存，即使未选 CPU 硬件采样组，常用项仍保留设备身份。管理员会话历史证据为 **209 个 LHM 原始传感器**（历史报告可在 Git 中查阅，原路径为 `verification/v0.5/admin-validation-20261014/`）；它不代表每台机器的目录数量或可读性保证。
 
 ## 权限、数据口径与缺失值
 
@@ -51,19 +51,20 @@
 
 ## 构建与验证
 
-构建前退出 SideStrip。在 PowerShell 7 中运行：
+日常验证构建写入 `bin/`，可与发布目录里的运行实例并存。在 PowerShell 7 中运行以下命令。
 
 ```powershell
-.\build.ps1 -OutputPath bin-v2.3
-.\build.ps1 -OutputPath bin-v2.3 -ZipPath .\dist\SideStrip-v2.3-win64.zip   # 出发布包
-.\verification\v0.7\settings-apply-checks.ps1 -Run
-.\verification\v0.6\settings-checks.ps1 -Run
-.\verification\v0.4.1\compact-checks.ps1 -Run
+.\build.ps1 -OutputPath bin
+.\build.ps1 -OutputPath bin -ZipPath .\dist\SideStrip-v2.3-win64.zip   # 出发布包
+.\verify.ps1
+.\verify.ps1 -Perf
 ```
 
-`build.ps1` 使用 `/win32manifest` 将 `app.manifest` 编入 EXE，`/win32icon` 嵌入 `Assets\sidestrip.ico`，并把程序集版本（**2.3.0.0**，见 `AssemblyInfo.cs`）写进文件属性。运行环境仍是 Windows 自带 .NET Framework x64、WinForms/GDI+，没有 WebView、Electron 或额外前端运行时。`.vendor/LibreHardwareMonitor-0.9.6` 保留固定版本运行库、来源和许可证。`-ZipPath` 只把 `SideStrip.exe`、运行库 DLL 与 `PACKAGING.txt` 打进压缩包，截图和检查产物不进发布件。
+生产 C# 源码位于 `src/`，按核心逻辑（`Core/`）、指标采集（`Collection/`）、界面（`Ui/`）与程序入口（`App/`）组织。构建和验证脚本会递归发现源文件。
 
-当前定向检查共三项：`verification/v0.7/settings-apply-checks.ps1 -Run` 覆盖 **10 项设置行为与数据回归**（应用只回调一次、配置往返与迁移/损坏回退、非法草稿拦截、穿透与托盘互斥、分类导航、底部操作栏可见性、分组顺序变更持久化、核心/流量/分组映射修复、阈值行内编辑与校验、顺序边界按钮与强制关闭）；`verification/v0.6/settings-checks.ps1 -Run` 覆盖 **10 项设置 UI**；`verification/v0.4.1/compact-checks.ps1 -Run` 覆盖 **8 项横条紧凑布局**（其中第 1 项需 144 DPI 副屏环境）。三项都用 `csc.exe` 直接编译生产源文件，不启动采集器、不注册 AppBar、不写用户配置。套件说明与未自动化的人工验收项见 `verification/README.md`；早期版本（v0.2–v0.4）的报告已从工作区移除，历史版本见 git 记录。版本变更见 `CHANGELOG.md`。
+`build.ps1` 使用 `/win32manifest` 将 `app.manifest` 编入 EXE，`/win32icon` 嵌入 `Assets\sidestrip.ico`，并把程序集版本（**2.3.0.0**，见 `src/Core/AssemblyInfo.cs`）写进文件属性。运行环境仍是 Windows 自带 .NET Framework x64、WinForms/GDI+，没有 WebView、Electron 或额外前端运行时。`.vendor/LibreHardwareMonitor-0.9.6` 保留固定版本运行库、来源和许可证。`-ZipPath` 只把 `SideStrip.exe`、运行库 DLL 与 `PACKAGING.txt` 打进压缩包，截图和检查产物不进发布件。
+
+`verify.ps1` 运行三套检查，共 29 项，覆盖横条排布（8 项）、设置界面（10 项）和设置行为（11 项）。横条排布的首项需要宽 1200 像素、144 DPI 的实际副屏。`-Perf` 还会运行设置交互耗时探针。套件和人工验收说明见 `verification/README.md`，历史报告可在 Git 中查阅。版本变更见 `CHANGELOG.md`。
 
 早期 v0.3 三案评审稿已移除（仍可从 git 历史找回），其 72 DIP 横条与单页设置不代表当前实现。曾参考官方 LiteMonitor v1.3.6 的交互设计（下载来源及 SHA-256 记录见 `research/LiteMonitor/official-v1.3.6/provenance.json`），未复制其源码。
 

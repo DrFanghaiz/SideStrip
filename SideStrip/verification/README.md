@@ -1,25 +1,25 @@
 # SideStrip 验证套件
 
-三层检查，全部**不修改用户设置、不接管任务栏、不联网**：
+三套功能检查与一个可选的设置交互耗时探针。运行时使用合成数据，不修改用户设置、不接管任务栏、不联网。
 
 | 套件 | 位置 | 覆盖 | 当前结果 |
 | --- | --- | --- | --- |
 | 横条排布 | `verification/v0.4.1/compact-checks.ps1 -Run` | 直接实例化生产 `MonitorBar`：宽度预算、溢出省略、分隔线、分组标题、DPI 缩放 | 8/8 |
 | 设置窗结构 | `verification/v0.6/settings-checks.ps1 -Run` | 34 项目录 + 8 组头、勾选与顺序、搜索/分类/设备筛选、精度编辑、六页排版与截图、深色主题 | 10/10 |
-| 设置窗行为 | `verification/v0.7/settings-apply-checks.ps1 -Run` | 应用语义（只回调一次、无改动不改控制流）、配置往返与迁移/损坏回退、非法草稿拦截、穿透与托盘的互斥规则、分类导航、底部操作栏可见性、分组顺序持久化、核心/流量/分组映射修复、阈值行内编辑与校验、顺序边界按钮与强制关闭 | 10/10 |
+| 设置窗行为 | `verification/v0.7/settings-apply-checks.ps1 -Run` | 应用语义（只回调一次、无改动不改控制流）、配置往返与迁移/损坏回退、非法草稿拦截、穿透与托盘的互斥规则、分类导航、底部操作栏可见性、分组顺序持久化、核心/流量/分组映射修复、阈值行内编辑与校验、顺序边界按钮与强制关闭 | 11/11 |
+| 设置交互耗时 | `verification/perf/perf-timing.ps1` | 测量切页、设置选项刷新、采样通知与整窗重绘的耗时 | 按次输出毫秒数 |
 
-三个脚本都用 `csc.exe` 直接编译 **生产源文件**（`SideStrip/*.cs`）后运行，所以断言反映的是真实代码，不是影子实现。新增源文件时同步改 `build.ps1` 与三个脚本顶部的 `$sources` 列表。
+构建和检查脚本递归发现 `src/` 下的 C# 源文件。检查脚本用 `csc.exe` 编译这些生产代码，并使用各自的测试入口。
 
 ## 运行
 
 ```powershell
 cd SideStrip
-powershell -NoProfile -File verification/v0.4.1/compact-checks.ps1 -Run
-powershell -NoProfile -File verification/v0.6/settings-checks.ps1 -Run
-powershell -NoProfile -File verification/v0.7/settings-apply-checks.ps1 -Run
+.\verify.ps1
+.\verify.ps1 -Perf
 ```
 
-每个脚本都会写出同名 `*-checks.json` 报告；退出码 0 表示全绿。
+横条排布的首项需要宽 1200 像素、144 DPI 的实际副屏。三套功能检查各自写出同名 `*-checks.json` 报告，也可用表中的命令单独运行。`verify.ps1` 会汇总结果，失败时返回非零退出码。
 
 ## 未纳入自动化的部分
 
