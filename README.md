@@ -26,7 +26,7 @@
 
 ## 下载与快速开始
 
-1. 前往本仓库 [Releases](../../releases) 下载 `SideStrip-v3.0-win64.zip`（或在 [`SideStrip/dist/SideStrip-v3.0-win64.zip`](SideStrip/dist/SideStrip-v3.0-win64.zip) 获取）。
+1. 前往本仓库 [Releases](https://github.com/DrFanghaiz/SideStrip/releases) 下载 `SideStrip-v3.0-win64.zip`（或在 [`SideStrip/dist/SideStrip-v3.0-win64.zip`](SideStrip/dist/SideStrip-v3.0-win64.zip) 获取）。
 2. 解压完整目录后双击 `SideStrip.exe` 即可运行，无需安装。**请勿只复制单个 EXE**：同目录的 9 个 DLL 是 LibreHardwareMonitor 0.9.6 传感器采集依赖。
 3. EXE 内嵌标准 `requireAdministrator` 清单，由 Windows UAC 提示管理员授权以读取完整硬件传感器；不安装后台服务、不绕过 UAC。
 4. 如需开机自启，在 **偏好 → 开机自动启动** 中开启（注册 `ONLOGON` 最高权限计划任务，默认关闭，登录后不再反复弹 UAC）。
