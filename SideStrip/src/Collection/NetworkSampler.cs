@@ -71,6 +71,8 @@ internal sealed class NetworkSampler
     [DllImport("iphlpapi.dll")]
     internal static extern uint GetIfTable2(out IntPtr table);
     [DllImport("iphlpapi.dll")]
+    internal static extern uint GetIfEntry2(ref MibIfRow2 row);
+    [DllImport("iphlpapi.dll")]
     internal static extern void FreeMibTable(IntPtr table);
     [DllImport("iphlpapi.dll")]
     private static extern uint ConvertInterfaceGuidToLuid(ref Guid guid, out ulong luid);
@@ -90,8 +92,23 @@ internal sealed class NetworkSampler
     private Dictionary<ulong, Counters> next = new Dictionary<ulong, Counters>();
     private Dictionary<string, Counters> previousManaged = new Dictionary<string, Counters>(StringComparer.Ordinal);
     private Dictionary<string, Counters> nextManaged = new Dictionary<string, Counters>(StringComparer.Ordinal);
+    private readonly Dictionary<ulong, bool> physicalCache = new Dictionary<ulong, bool>();
+    private readonly List<ulong> fastLuids = new List<ulong>(4);
+    private long fastLuidsExpires;
+    private int fastLuidsGen;
+    private static int networkChangeGen;
     private string lastMode, lastAdapterId;
     public int ReadyCount { get; private set; }
+
+    static NetworkSampler()
+    {
+        try
+        {
+            NetworkChange.NetworkAddressChanged += delegate { Interlocked.Increment(ref networkChangeGen); };
+            NetworkChange.NetworkAvailabilityChanged += delegate { Interlocked.Increment(ref networkChangeGen); };
+        }
+        catch { }
+    }
 
     private static bool IsEthernetOrWifi(uint type) { return type == 6 || type == 71; }
     private static bool HasPhysicalConnector(byte flags) { return (flags & 0x07) == 0x05; }
@@ -146,6 +163,9 @@ internal sealed class NetworkSampler
     {
         previous.Clear();
         previousManaged.Clear();
+        physicalCache.Clear();
+        fastLuids.Clear();
+        fastLuidsExpires = 0;
         ReadyCount = 0;
     }
 
@@ -163,12 +183,40 @@ internal sealed class NetworkSampler
 
         totalRecv = totalSent = 0;
         activeCount = ReadyCount = 0;
+
+        // Fast path: query only cached active physical/single LUID(s) via GetIfEntry2 between 15s full table sweeps.
+        long nowTicks = Stopwatch.GetTimestamp();
+        int curNetGen = Volatile.Read(ref networkChangeGen);
+        if (fastLuids.Count > 0 && nowTicks < fastLuidsExpires && curNetGen == fastLuidsGen)
+        {
+            previousManaged.Clear();
+            next.Clear();
+            bool fastOk = true;
+            for (int i = 0; i < fastLuids.Count; i++)
+            {
+                var row = new MibIfRow2 { InterfaceLuid = fastLuids[i] };
+                if (GetIfEntry2(ref row) != 0 || row.OperStatus != 1) { fastOk = false; break; }
+                AddDelta(row.InterfaceLuid, new Counters { Received = row.InOctets, Sent = row.OutOctets },
+                    previous, next, ref totalRecv, ref totalSent);
+                activeCount++;
+            }
+            if (fastOk)
+            {
+                var swap = previous; previous = next; next = swap;
+                statusText = ReadyCount == 0 ? "等待第二次网卡采样" : single ? "所选网卡" :
+                    physical ? "活动物理 Ethernet/Wi-Fi 合计" : "活动 Ethernet/Wi-Fi 合计；虚拟网卡可能重复计数";
+                return;
+            }
+            fastLuids.Clear();
+        }
+
         IntPtr table;
         bool native = GetIfTable2(out table) == 0;
         if (native)
         {
             previousManaged.Clear();
             next.Clear();
+            fastLuids.Clear();
             try
             {
                 int count = Marshal.ReadInt32(table);
@@ -190,11 +238,17 @@ internal sealed class NetworkSampler
                         if (!IsEthernetOrWifi(type)) continue;
                         if (physical)
                         {
-                            byte flags = Marshal.ReadByte(row, FlagsOffset);
-                            if (!HasPhysicalConnector(flags) || IsVirtualAdapter(
-                                Marshal.PtrToStringUni(IntPtr.Add(row, AliasOffset)),
-                                Marshal.PtrToStringUni(IntPtr.Add(row, DescriptionOffset)), type, flags))
-                                continue;
+                            bool isPhysical;
+                            if (!physicalCache.TryGetValue(luid, out isPhysical))
+                            {
+                                byte flags = Marshal.ReadByte(row, FlagsOffset);
+                                isPhysical = HasPhysicalConnector(flags) && !IsVirtualAdapter(
+                                    Marshal.PtrToStringUni(IntPtr.Add(row, AliasOffset)),
+                                    Marshal.PtrToStringUni(IntPtr.Add(row, DescriptionOffset)), type, flags);
+                                if (physicalCache.Count > 128) physicalCache.Clear();
+                                physicalCache[luid] = isPhysical;
+                            }
+                            if (!isPhysical) continue;
                         }
                     }
                     var counters = new Counters {
@@ -202,11 +256,14 @@ internal sealed class NetworkSampler
                         Sent = unchecked((ulong)Marshal.ReadInt64(row, OutOctetsOffset))
                     };
                     AddDelta(luid, counters, previous, next, ref totalRecv, ref totalSent);
+                    fastLuids.Add(luid);
                     activeCount++;
                     if (single) break;
                 }
             }
             finally { FreeMibTable(table); }
+            fastLuidsGen = curNetGen;
+            fastLuidsExpires = nowTicks + 15 * Stopwatch.Frequency;
             var swap = previous; previous = next; next = swap;
         }
         else

@@ -8,13 +8,18 @@ using System.Windows.Forms;
 
 internal static class FullscreenDetector
 {
+    [ThreadStatic]
+    private static StringBuilder classNameBuffer;
+
     public static bool IsFullscreenOnMonitor(IntPtr barHandle, int ownPid, Rectangle monitorBounds)
     {
         IntPtr window = Native.GetForegroundWindow();
         if (window == IntPtr.Zero || window == barHandle) return false;
         uint pid;
         if (Native.GetWindowThreadProcessId(window, out pid) == 0 || pid == (uint)ownPid) return false;
-        var className = new StringBuilder(256);
+        var className = classNameBuffer;
+        if (className == null) { className = new StringBuilder(256); classNameBuffer = className; }
+        className.Clear();
         if (Native.GetClassName(window, className, className.Capacity) == 0) return false;
         Native.Rect rect;
         if (!Native.GetWindowRect(window, out rect)) return false;

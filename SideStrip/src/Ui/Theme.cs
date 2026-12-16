@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 internal sealed class Palette
 {
-    public Color Background, Sidebar, Surface, SurfaceSubtle, Bar, Pill, PillHover, PillBorder;
+    public Color Background, Sidebar, Surface, SurfaceSubtle, Bar, BarEdge, Pill, PillHover, PillBorder;
     public Color Ink, Muted, Line, BorderStrong, Accent, Action, ActionHover, ActionPressed, ActionInk;
     public Color Hover, Selected, SwitchOff, Warning, Warn, Critical, Success, CardBorder, Track;
     public bool Dark;
@@ -21,69 +21,70 @@ internal sealed class Palette
         if (theme == "System")
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 dark = key != null && Convert.ToInt32(key.GetValue("AppsUseLightTheme", 1)) == 0;
-        // Single refined cobalt + neutral palette; the legacy accent parameter is retained
-        // only for settings schema compatibility.
+        // Refined v5 calm neutral + cobalt accent palette; Bar/BarEdge preserved for live strip continuity.
         return dark ? new Palette {
             Dark = true,
-            Background = Color.FromArgb(18, 20, 24),
-            Sidebar = Color.FromArgb(22, 25, 31),
-            Surface = Color.FromArgb(28, 32, 40),
-            SurfaceSubtle = Color.FromArgb(34, 39, 50),
-            Bar = Color.FromArgb(18, 21, 26),
+            Background = Color.FromArgb(18, 19, 22),
+            Sidebar = Color.FromArgb(22, 24, 29),
+            Surface = Color.FromArgb(27, 29, 34),
+            SurfaceSubtle = Color.FromArgb(35, 38, 46),
+            Bar = Color.FromArgb(14, 17, 22),
+            BarEdge = Color.FromArgb(37, 44, 56),
             Pill = Color.FromArgb(29, 34, 43),
             PillHover = Color.FromArgb(37, 44, 56),
             PillBorder = Color.FromArgb(44, 51, 64),
-            Ink = Color.FromArgb(236, 239, 244),
-            Muted = Color.FromArgb(148, 159, 177),
-            Line = Color.FromArgb(41, 48, 60),
-            BorderStrong = Color.FromArgb(58, 67, 84),
+            Ink = Color.FromArgb(240, 242, 246),
+            Muted = Color.FromArgb(152, 161, 178),
+            Line = Color.FromArgb(39, 43, 52),
+            BorderStrong = Color.FromArgb(55, 61, 74),
             Accent = Color.FromArgb(91, 155, 255),
             Action = Color.FromArgb(37, 99, 235),
-            ActionHover = Color.FromArgb(39, 103, 235),
+            ActionHover = Color.FromArgb(29, 86, 216),
             ActionPressed = Color.FromArgb(29, 78, 216),
             ActionInk = Color.White,
-            Hover = Color.FromArgb(35, 42, 54),
-            Selected = Color.FromArgb(30, 46, 74),
-            SwitchOff = Color.FromArgb(59, 67, 82),
+            Hover = Color.FromArgb(42, 46, 56),
+            Selected = Color.FromArgb(28, 42, 68),
+            SwitchOff = Color.FromArgb(58, 64, 78),
             Warning = Color.FromArgb(245, 158, 11),
             Warn = Color.FromArgb(245, 158, 11),
             Critical = Color.FromArgb(248, 113, 113),
             Success = Color.FromArgb(52, 211, 153),
-            CardBorder = Color.FromArgb(43, 50, 64),
-            Track = Color.FromArgb(21, 24, 31)
+            CardBorder = Color.FromArgb(42, 46, 56),
+            Track = Color.FromArgb(35, 38, 46)
         } : new Palette {
             Dark = false,
-            Background = Color.FromArgb(245, 247, 250),
-            Sidebar = Color.FromArgb(238, 241, 246),
+            Background = Color.FromArgb(245, 246, 248),
+            Sidebar = Color.FromArgb(240, 242, 245),
             Surface = Color.White,
-            SurfaceSubtle = Color.FromArgb(247, 248, 250),
-            Bar = Color.FromArgb(247, 248, 250),
+            SurfaceSubtle = Color.FromArgb(240, 242, 245),
+            Bar = Color.FromArgb(238, 241, 246),
+            BarEdge = Color.FromArgb(220, 226, 236),
             Pill = Color.White,
             PillHover = Color.FromArgb(240, 246, 255),
-            PillBorder = Color.FromArgb(227, 232, 240),
-            Ink = Color.FromArgb(24, 28, 36),
-            Muted = Color.FromArgb(92, 101, 119),
-            Line = Color.FromArgb(228, 232, 240),
-            BorderStrong = Color.FromArgb(205, 213, 226),
-            Accent = Color.FromArgb(0, 82, 217),
-            Action = Color.FromArgb(0, 82, 217),
-            ActionHover = Color.FromArgb(0, 60, 171),
-            ActionPressed = Color.FromArgb(0, 47, 135),
+            PillBorder = Color.FromArgb(223, 228, 236),
+            Ink = Color.FromArgb(21, 24, 32),
+            Muted = Color.FromArgb(92, 100, 116),
+            Line = Color.FromArgb(232, 235, 240),
+            BorderStrong = Color.FromArgb(210, 215, 224),
+            Accent = Color.FromArgb(18, 86, 232),
+            Action = Color.FromArgb(18, 86, 232),
+            ActionHover = Color.FromArgb(14, 72, 204),
+            ActionPressed = Color.FromArgb(10, 56, 170),
             ActionInk = Color.White,
-            Hover = Color.FromArgb(237, 243, 255),
-            Selected = Color.FromArgb(227, 238, 255),
-            SwitchOff = Color.FromArgb(199, 207, 217),
+            Hover = Color.FromArgb(233, 236, 241),
+            Selected = Color.FromArgb(237, 243, 255),
+            SwitchOff = Color.FromArgb(210, 215, 226),
             Warning = Color.FromArgb(151, 73, 0),
             Warn = Color.FromArgb(151, 73, 0),
             Critical = Color.FromArgb(182, 34, 34),
             Success = Color.FromArgb(13, 138, 88),
-            CardBorder = Color.FromArgb(228, 232, 240),
-            Track = Color.FromArgb(234, 239, 245)
+            CardBorder = Color.FromArgb(232, 235, 240),
+            Track = Color.FromArgb(240, 242, 245)
         };
     }
 
-    public Color SegmentFill { get { return Dark ? Color.FromArgb(37, 56, 88) : Surface; } }
-    public Color SegmentInk { get { return Dark ? Color.White : Accent; } }
+    public Color SegmentFill { get { return Dark ? Color.FromArgb(46, 51, 63) : Surface; } }
+    public Color SegmentInk { get { return Dark ? Color.White : Ink; } }
 
     public Color PillFill(bool hovered, ThresholdLevel severity)
     {
@@ -201,12 +202,26 @@ internal static class Ui
         using (var path = Round(bounds, radius)) g.DrawPath(PenOf(color, width), path);
     }
     // Reuse GDI+ brushes and pens across frequent grid/card paints instead of allocating every frame.
+    // Drawing callers borrow these objects only for the current draw operation.
+    internal const int DrawingCacheLimit = 256;
+    private static void MakeRoom<TKey, TValue>(Dictionary<TKey, TValue> cache) where TValue : IDisposable
+    {
+        if (cache.Count < DrawingCacheLimit) return;
+        foreach (var resource in cache.Values) resource.Dispose();
+        cache.Clear();
+    }
+
     private static readonly Dictionary<int, SolidBrush> brushCache = new Dictionary<int, SolidBrush>();
     private static readonly Dictionary<long, Pen> penCache = new Dictionary<long, Pen>();
     public static SolidBrush BrushOf(Color color)
     {
         int key = color.ToArgb(); SolidBrush brush;
-        if (!brushCache.TryGetValue(key, out brush)) { brush = new SolidBrush(color); brushCache[key] = brush; }
+        if (!brushCache.TryGetValue(key, out brush))
+        {
+            MakeRoom(brushCache);
+            brush = new SolidBrush(color);
+            brushCache[key] = brush;
+        }
         return brush;
     }
     public static Pen PenOf(Color color, float width)
@@ -214,7 +229,12 @@ internal static class Ui
         uint scaled = (uint)Math.Max(1, (int)Math.Round(width * 100f));
         long key = ((long)(uint)color.ToArgb() << 32) | scaled;
         Pen pen;
-        if (!penCache.TryGetValue(key, out pen)) { pen = new Pen(color, width); penCache[key] = pen; }
+        if (!penCache.TryGetValue(key, out pen))
+        {
+            MakeRoom(penCache);
+            pen = new Pen(color, width);
+            penCache[key] = pen;
+        }
         return pen;
     }
     // DataGridView.DoubleBuffered is protected; enable via reflection to keep table updates flicker-free.

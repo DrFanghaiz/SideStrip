@@ -17,10 +17,10 @@ internal sealed class GroupHeaderInfo
 // A keyboard-operable page item in the sidebar.
 internal sealed class NavItem : Control
 {
-    public Palette Colors;
+    public Palette Colors = null;
     public float ScaleFactor = 1;
     public string Glyph = "chart";
-    public Font SelectedFont;
+    public Font SelectedFont = null;
     private readonly MotionValue hover, indicator;
     private Font fallbackBold;
     private bool selected;
@@ -123,11 +123,11 @@ internal sealed class NavItem : Control
 // Elevated card container with cached soft light shadow, crisp 1px border, and optional row dividers.
 internal sealed class SettingCard : Control
 {
-    public Palette Colors;
+    public Palette Colors = null;
     public float ScaleFactor = 1;
-    public string CardTitle;
-    public Font TitleFont;
-    public int[] DividerYs;
+    public string CardTitle = null;
+    public Font TitleFont = null;
+    public int[] DividerYs = null;
     private float opacity = 1f;
     private Bitmap shadowBitmap;
     private Size shadowSize;
@@ -216,7 +216,7 @@ internal sealed class SettingCard : Control
 // Compact interactive strip showing the live group order; clicking a chip selects it for reordering.
 internal sealed class GroupOrderStrip : Control
 {
-    public Palette Colors;
+    public Palette Colors = null;
     public float ScaleFactor = 1;
     public event Action<string> GroupSelected;
     public event Action<int, int> GroupReordered;

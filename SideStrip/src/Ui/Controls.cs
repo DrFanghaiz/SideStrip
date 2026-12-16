@@ -7,7 +7,7 @@ using System.Windows.Forms;
 internal class ActionButton : Button
 {
     public Palette Colors;
-    public bool Primary, Tinted, Quiet, DangerHover;
+    public bool Primary = false, Tinted = false, Quiet = false, DangerHover = false;
     public float ScaleFactor = 1;
     protected readonly MotionValue hover;
     protected bool pressed;
@@ -86,7 +86,7 @@ internal class ActionButton : Button
 
 internal sealed class GlyphButton : ActionButton
 {
-    public bool SettingsGlyph, Bordered;
+    public bool SettingsGlyph = false, Bordered = false;
     public string Glyph;
     public GlyphButton() { Quiet = true; }
     protected override Color Face { get { return Bordered ? Colors.Surface : BackColor; } }
@@ -183,8 +183,8 @@ internal sealed class SegmentedChoice : Control
 
         if (SwitchMode)
         {
-            float trackW = Math.Min(Width - 2f * ScaleFactor, 42f * ScaleFactor);
-            float trackH = Math.Min(Height - 2f * ScaleFactor, 22f * ScaleFactor);
+            float trackW = Math.Min(Width - 2f * ScaleFactor, 36f * ScaleFactor);
+            float trackH = Math.Min(Height - 2f * ScaleFactor, 20f * ScaleFactor);
             float tx = Math.Max(1f * ScaleFactor, Width - trackW - 1f * ScaleFactor);
             float ty = (Height - trackH) / 2f;
             var trackRect = new RectangleF(tx, ty, trackW, trackH);
@@ -193,14 +193,12 @@ internal sealed class SegmentedChoice : Control
             if (pointerHovered && Enabled) trackColor = Ui.Blend(trackColor, Colors.Ink, Colors.Dark ? 0.08f : 0.05f);
             float trackRadius = trackH / 2f;
             Ui.Fill(g, trackColor, trackRect, trackRadius);
-            if (indicator.Value < 0.5f)
-                Ui.Stroke(g, Ui.Blend(Colors.BorderStrong, Colors.SwitchOff, 0.4f), trackRect, trackRadius, 1f);
-            float inset = 3f * ScaleFactor;
+            float inset = 2.2f * ScaleFactor;
             float knobD = Math.Max(4f, trackH - 2f * inset);
             float travel = Math.Max(0f, trackW - knobD - 2f * inset);
             float kx = tx + inset + indicator.Value * travel;
             float ky = ty + inset;
-            g.FillEllipse(Ui.BrushOf(Color.FromArgb(Colors.Dark ? 55 : 36, 0, 0, 0)), kx, ky + 1f * ScaleFactor, knobD, knobD);
+            g.FillEllipse(Ui.BrushOf(Color.FromArgb(Colors.Dark ? 55 : 32, 0, 0, 0)), kx, ky + 0.8f * ScaleFactor, knobD, knobD);
             g.FillEllipse(Ui.BrushOf(Color.White), kx, ky, knobD, knobD);
             bool focused = false;
             if (options != null) for (int i = 0; i < options.Length; i++) if (options[i].WantsFocusCue) { focused = true; break; }
@@ -215,17 +213,17 @@ internal sealed class SegmentedChoice : Control
             return;
         }
 
-        float radius = 7f * ScaleFactor;
+        float radius = 8f * ScaleFactor;
         var track = new RectangleF(0.5f, 0.5f, Math.Max(1f, Width - 1f), Math.Max(1f, Height - 1f));
         Ui.Fill(g, Colors.Track, track, radius);
-        Ui.Stroke(g, Colors.Line, track, radius, 1f);
-        float segInset = 3f * ScaleFactor;
+        float segInset = 2.5f * ScaleFactor;
         float segW = Math.Max(1f, (Width - 2f * segInset) / options.Length);
         var thumb = new RectangleF(segInset + indicator.Value * segW, segInset, segW, Math.Max(1f, Height - 2f * segInset));
-        float thumbRadius = 5f * ScaleFactor;
+        float thumbRadius = 6f * ScaleFactor;
         if (!Colors.Dark) Ui.Lift(g, thumb, thumbRadius, 12);
         Ui.Fill(g, Colors.SegmentFill, thumb, thumbRadius);
-        Ui.Stroke(g, Ui.Blend(Colors.Accent, Colors.Line, Colors.Dark ? 0.35f : 0.55f), thumb, thumbRadius, 1f);
+        if (Colors.Dark) Ui.Stroke(g, Color.FromArgb(24, 255, 255, 255), thumb, thumbRadius, 1f);
+        else Ui.Stroke(g, Color.FromArgb(14, 15, 23, 42), thumb, thumbRadius, 1f);
     }
     protected override void OnPaint(PaintEventArgs e) { DrawTrack(e.Graphics); }
     protected override void OnInvalidated(InvalidateEventArgs e) { base.OnInvalidated(e); if (options != null) foreach (var option in options) option.Invalidate(); }

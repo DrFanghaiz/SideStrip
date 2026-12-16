@@ -26,6 +26,9 @@ internal static class SettingsV24Checks
         Application.SetCompatibleTextRenderingDefault(false);
         screen = Screen.AllScreens.FirstOrDefault(s => !s.Primary) ?? Screen.PrimaryScreen;
         Check("WCAG AA light and dark text contrast", CheckContrast);
+        Check("shell surfaces and one-pixel inner edge in both docks", CheckBarEdge);
+        Check("shadow orientation, opacity and falloff", CheckShadowPixels);
+        Check("layered shadow placement, hit testing and fullscreen order", CheckShadowWindow);
         Check("grouped metric search, checked-only filter and 144 DPI layout", CheckMetricFilters);
         Check("four metric presets replace the selection", CheckPresets);
         Check("configuration export/import and invalid input isolation", CheckImport);
@@ -87,6 +90,86 @@ internal static class SettingsV24Checks
     {
         double channel = component / 255.0;
         return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+    }
+
+    private static void CheckBarEdge()
+    {
+        foreach (string theme in new[] { "Light", "Dark" })
+        {
+            var c = Palette.For(theme, "Apple");
+            Assert(c.Bar.ToArgb() == ColorTranslator.FromHtml(c.Dark ? "#0E1116" : "#EEF1F6").ToArgb()
+                && c.BarEdge.ToArgb() == ColorTranslator.FromHtml(c.Dark ? "#252C38" : "#DCE2EC").ToArgb(),
+                theme + " shell colors changed.");
+            Assert(Luminance(c.Pill) > Luminance(c.Bar) && c.BarEdge != c.Line
+                && (c.Dark ? Luminance(c.BarEdge) > Luminance(c.Bar) : Luminance(c.BarEdge) < Luminance(c.Bar)),
+                theme + " shell separation lost.");
+            foreach (bool bottom in new[] { false, true })
+            using (var bitmap = new Bitmap(16, 20))
+            {
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(c.Bar);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    StripRenderer.DrawEdge(g, new Rectangle(0, 2, 16, 16), bottom, c, 1f);
+                }
+                int edge = bottom ? 2 : 17, step = bottom ? 1 : -1;
+                Assert(bitmap.GetPixel(8, edge).ToArgb() == c.BarEdge.ToArgb()
+                    && Luminance(bitmap.GetPixel(8, edge + step)) < Luminance(bitmap.GetPixel(8, edge + 4 * step))
+                    && bitmap.GetPixel(8, edge + 5 * step).ToArgb() == c.Bar.ToArgb(), theme + " inner fade mismatch.");
+            }
+        }
+    }
+
+    private static void CheckShadowPixels()
+    {
+        foreach (bool dark in new[] { false, true })
+        foreach (bool bottom in new[] { false, true })
+        foreach (int opacity in new[] { 60, 100 })
+        using (var bitmap = new Bitmap(16, 10, PixelFormat.Format32bppPArgb))
+        {
+            using (var g = Graphics.FromImage(bitmap))
+                BarShadow.Draw(g, new Rectangle(0, 0, 16, 10), bottom, dark, opacity);
+            int peak = (int)Math.Round((dark ? 56 : 24) * opacity / 100.0);
+            int previous = peak;
+            for (int i = 0; i < 10; i++)
+            {
+                int alpha = bitmap.GetPixel(8, bottom ? 9 - i : i).A;
+                Assert(alpha <= previous && (i != 0 || alpha == peak) && (i != 4 || alpha < peak / 2)
+                    && (i != 9 || alpha == 0), "Unexpected shadow alpha at distance " + i);
+                previous = alpha;
+            }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(Point point);
+
+    private static void CheckShadowWindow()
+    {
+        using (var target = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
+            Bounds = new Rectangle(Center(screen.WorkingArea), new Size(200, 120)), ShowInTaskbar = false })
+        using (var shadow = new BarShadow())
+        {
+            target.Show();
+            var bar = new Rectangle(target.Left + 10, target.Top + 30, 160, 36);
+            var foreground = Native.GetForegroundWindow();
+            shadow.Sync(bar, false, false, 100, 1f, false);
+            Assert(shadow.Visible && shadow.Bounds == new Rectangle(bar.Left, bar.Bottom, 160, 7), "Top shadow placement.");
+            const int styles = 0x80000 | 0x20 | 0x80 | 0x08000000 | 0x8;
+            Assert((Native.GetWindowLong(shadow.Handle, -20) & styles) == styles
+                && Native.GetForegroundWindow() == foreground, "Shadow styles or activation changed.");
+            Assert(Native.SendMessage(shadow.Handle, 0x84, IntPtr.Zero, IntPtr.Zero) == new IntPtr(-1)
+                && WindowFromPoint(new Point(bar.Left + 10, bar.Bottom)) == target.Handle, "Shadow intercepted hit testing.");
+            bar.Offset(5, 3);
+            shadow.Sync(bar, false, false, 100, 1f, false);
+            Assert(shadow.Location == new Point(bar.Left, bar.Bottom), "Cached shadow failed to move.");
+            shadow.Sync(bar, true, true, 60, 1.5f, true);
+            Assert(shadow.Bounds == new Rectangle(bar.Left, bar.Top - 10, 160, 10)
+                && (Native.GetWindowLong(shadow.Handle, -20) & 8) == 0, "Bottom shadow or fullscreen order.");
+            shadow.Hide();
+            shadow.Sync(bar, true, true, 60, 1.5f, false);
+            Assert(shadow.Visible && (Native.GetWindowLong(shadow.Handle, -20) & 8) != 0, "Shadow did not return to topmost.");
+        }
     }
 
     private static void CheckMetricFilters()
@@ -246,6 +329,8 @@ internal static class SettingsV24Checks
             using (var bitmap = new Bitmap(preview.Width, preview.Height))
             {
                 preview.DrawToBitmap(bitmap, preview.ClientRectangle);
+                Assert(Enumerable.Range(0, bitmap.Height).Any(y => bitmap.GetPixel(bitmap.Width / 2, y).ToArgb()
+                    == preview.Colors.BarEdge.ToArgb()), "Preview clipped the bar edge.");
                 var opaque = bitmap.GetPixel(preview.Width - 10, 3);
                 Set(form, "barOpacityChoice", 0);
                 preview.DrawToBitmap(bitmap, preview.ClientRectangle);

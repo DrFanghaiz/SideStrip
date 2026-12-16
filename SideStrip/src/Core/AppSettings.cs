@@ -16,7 +16,7 @@ internal sealed class MetricStyle
 // 版本号的唯一来源；侧栏、关于页与发布说明都引用这里。
 internal static class AppInfo
 {
-    internal const string Version = "v2.4";
+    internal const string Version = "v3.0";
     internal const string ProductName = "SideStrip";
 }
 

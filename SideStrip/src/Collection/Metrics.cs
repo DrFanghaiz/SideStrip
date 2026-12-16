@@ -132,6 +132,16 @@ internal static class MetricCatalog
         LiteBinding binding;
         return LiteBindingTable.TryGetValue(id,out binding)&&binding.Groups!=null?binding.Groups:new string[0];
     }
+    public static HashSet<string> SelectedSensorTypes(string[] ids)
+    {
+        var types=new HashSet<string>(StringComparer.Ordinal);
+        foreach(string id in ids)
+        {
+            LiteBinding binding;
+            if(LiteBindingTable.TryGetValue(id,out binding))types.UnionWith(binding.SensorTypes);
+        }
+        return types;
+    }
     public static bool LiteNeedsDisk(string id)
     {
         LiteBinding binding;
@@ -259,7 +269,7 @@ internal static class MetricCatalog
         map["DASH.IP"]=new LiteBinding{Special="ip"};
         map["CPU.Load"]=new LiteBinding{LegacyId="cpu.usage"};
         map["CPU.Temp"]=new LiteBinding{LegacyId="cpu.temperature",Groups=new[]{"CPU"}};
-        map["CPU.CoreMax"]=new LiteBinding{Special="coremax",Groups=new[]{"CPU"}};
+        map["CPU.CoreMax"]=new LiteBinding{Special="coremax",Groups=new[]{"CPU"},SensorTypes=new[]{"Load"}};
         map["CPU.Clock"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Clock"},Names=new[]{"CPU Core #1","Core #1","CPU Core"}};
         map["CPU.Power"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Power"},Names=new[]{"Package","CPU Package","Cores"}};
         map["CPU.Voltage"]=new LiteBinding{Groups=new[]{"CPU"},SensorTypes=new[]{"Voltage"},Names=new[]{"Core","CPU Core","Vcore","VID"}};
@@ -304,69 +314,126 @@ internal static class MetricCatalog
     }
     public static MetricInfo Unknown(string id)
     {return new MetricInfo{Id=id,Name=id,ShortName="未找到指标",Group="暂不可用",Status="设备未检测到或尚未刷新指标库"};}
+    private struct SensorDupKey : IEquatable<SensorDupKey>
+    {
+        public readonly string HardwareId, Name, Unit;
+        public SensorDupKey(string h, string n, string u) { HardwareId = h; Name = n; Unit = u; }
+        public bool Equals(SensorDupKey o) { return HardwareId == o.HardwareId && Name == o.Name && Unit == o.Unit; }
+        public override bool Equals(object obj) { return obj is SensorDupKey && Equals((SensorDupKey)obj); }
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = HardwareId == null ? 0 : HardwareId.GetHashCode();
+                h = (h * 397) ^ (Name == null ? 0 : Name.GetHashCode());
+                return (h * 397) ^ (Unit == null ? 0 : Unit.GetHashCode());
+            }
+        }
+    }
+
     public static MetricInfo[] Hardware(HardwareReading reading)
     {
+        var sensors = reading.Sensors;
         var groupHardwareIds=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
-        var duplicateIds=new Dictionary<Tuple<string,string,string>,List<string>>();
-        foreach(var sensor in reading.Sensors)
+        var firstSeen=new Dictionary<SensorDupKey,string>(sensors.Length);
+        Dictionary<SensorDupKey,List<string>> duplicateIds=null;
+        for(int i=0;i<sensors.Length;i++)
         {
+            var sensor=sensors[i];
             HashSet<string> hardwareIds;
             if(!groupHardwareIds.TryGetValue(sensor.Group,out hardwareIds))
                 groupHardwareIds.Add(sensor.Group,hardwareIds=new HashSet<string>(StringComparer.Ordinal));
             hardwareIds.Add(sensor.HardwareId);
-            var key=Tuple.Create(sensor.HardwareId,sensor.Name,sensor.Unit);
-            List<string> ids;
-            if(!duplicateIds.TryGetValue(key,out ids))duplicateIds.Add(key,ids=new List<string>());
-            ids.Add(sensor.Id);
+            var key=new SensorDupKey(sensor.HardwareId,sensor.Name,sensor.Unit);
+            string firstId;
+            if(!firstSeen.TryGetValue(key,out firstId))
+                firstSeen.Add(key,sensor.Id);
+            else
+            {
+                if(duplicateIds==null)duplicateIds=new Dictionary<SensorDupKey,List<string>>();
+                List<string> ids;
+                if(!duplicateIds.TryGetValue(key,out ids))
+                {
+                    ids=new List<string>(4){firstId};
+                    duplicateIds.Add(key,ids);
+                }
+                ids.Add(sensor.Id);
+            }
         }
 
-        var hardwareRanks=new Dictionary<string,Dictionary<string,int>>(StringComparer.Ordinal);
+        Dictionary<string,Dictionary<string,int>> hardwareRanks=null;
         foreach(var group in groupHardwareIds)
         {
             if(group.Value.Count==1&&group.Key!="Network")continue;
-            int rank=0;
-            var ranks=new Dictionary<string,int>(StringComparer.Ordinal);
-            foreach(string id in group.Value.OrderBy(id=>id,StringComparer.Ordinal))ranks.Add(id,++rank);
+            if(hardwareRanks==null)hardwareRanks=new Dictionary<string,Dictionary<string,int>>(StringComparer.Ordinal);
+            var sorted=new string[group.Value.Count];
+            group.Value.CopyTo(sorted);
+            Array.Sort(sorted,StringComparer.Ordinal);
+            var ranks=new Dictionary<string,int>(sorted.Length,StringComparer.Ordinal);
+            for(int i=0;i<sorted.Length;i++)ranks.Add(sorted[i],i+1);
             hardwareRanks.Add(group.Key,ranks);
         }
-        var duplicateRanks=new Dictionary<Tuple<string,string,string>,Dictionary<string,int>>();
-        foreach(var entry in duplicateIds)
+        Dictionary<SensorDupKey,Dictionary<string,int>> duplicateRanks=null;
+        if(duplicateIds!=null)
         {
-            if(entry.Value.Count<2)continue;
-            entry.Value.Sort(StringComparer.Ordinal);
-            var ranks=new Dictionary<string,int>(StringComparer.Ordinal);
-            for(int i=0;i<entry.Value.Count;i++)
-                if(!ranks.ContainsKey(entry.Value[i]))ranks.Add(entry.Value[i],i+1);
-            duplicateRanks.Add(entry.Key,ranks);
+            duplicateRanks=new Dictionary<SensorDupKey,Dictionary<string,int>>(duplicateIds.Count);
+            foreach(var entry in duplicateIds)
+            {
+                entry.Value.Sort(StringComparer.Ordinal);
+                var ranks=new Dictionary<string,int>(entry.Value.Count,StringComparer.Ordinal);
+                for(int i=0;i<entry.Value.Count;i++)
+                    if(!ranks.ContainsKey(entry.Value[i]))ranks.Add(entry.Value[i],i+1);
+                duplicateRanks.Add(entry.Key,ranks);
+            }
         }
 
-        var result=new List<MetricInfo>(reading.Sensors.Length);
-        foreach(var sensor in reading.Sensors)
+        var result=new MetricInfo[sensors.Length];
+        for(int i=0;i<sensors.Length;i++)
         {
+            var sensor=sensors[i];
             string group=GroupName(sensor.Group);
-            string prefix=sensor.Group=="CPU"?"CPU ":sensor.Group=="GPU"?"GPU ":sensor.Group=="Storage"?"盘 ":"";
+            string prefix=sensor.Group=="CPU"?"CPU":sensor.Group=="GPU"?"GPU":sensor.Group=="Storage"?"盘":"";
             string shortName=CompactName(sensor.Name);
-            if(prefix.Length!=0&&!shortName.StartsWith(prefix.Trim(),StringComparison.OrdinalIgnoreCase))shortName=prefix+shortName;
+            if(prefix.Length!=0&&!shortName.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))shortName=prefix+" "+shortName;
             Dictionary<string,int> ranks;
-            if(hardwareRanks.TryGetValue(sensor.Group,out ranks))
+            if(hardwareRanks!=null&&hardwareRanks.TryGetValue(sensor.Group,out ranks))
             {
                 string family=sensor.Group=="Network"?"网":sensor.Group=="Storage"?"盘":group;
                 string detail=shortName.StartsWith(family,StringComparison.Ordinal)?shortName.Substring(family.Length).TrimStart():" "+shortName;
                 shortName=family+ranks[sensor.HardwareId]+detail;
             }
-            if(duplicateRanks.TryGetValue(Tuple.Create(sensor.HardwareId,sensor.Name,sensor.Unit),out ranks))
+            if(duplicateRanks!=null&&duplicateRanks.TryGetValue(new SensorDupKey(sensor.HardwareId,sensor.Name,sensor.Unit),out ranks))
                 shortName+=ranks[sensor.Id].ToString(CultureInfo.InvariantCulture);
-            result.Add(new MetricInfo{Id="lhm:"+sensor.Id,Name=sensor.Name,ShortName=shortName,Group=group,Device=sensor.HardwareName,
+            result[i]=new MetricInfo{Id="lhm:"+sensor.Id,Name=sensor.Name,ShortName=shortName,Group=group,Device=sensor.HardwareName,
                 DeviceId=sensor.HardwareId,Unit=sensor.Unit,Value=sensor.Value.HasValue?(double?)sensor.Value.Value:null,
-                Status=sensor.Status,SourceGroup=sensor.Group,Source=sensor.Source});
+                Status=sensor.Status,SourceGroup=sensor.Group,Source=sensor.Source};
         }
-        return result.ToArray();
+        return result;
     }
     private static readonly Regex CoreName=new Regex(@"^CPU Core #(\d+)(?: Thread #(\d+)|( Distance to TjMax))?$",RegexOptions.Compiled);
     private static readonly Regex EngineName=new Regex(@"^D3D (Compute|Security|Timer|True Audio|Video JPEG|Video Decode|Video Codec) (\d+)$",RegexOptions.Compiled);
     private static readonly Regex ReserveDigits=new Regex(@"\d+(?:\.\d+)?",RegexOptions.Compiled);
+    private static readonly object CompactNameGate=new object();
+    private static readonly Dictionary<string,string> CompactNameCache=new Dictionary<string,string>(128,StringComparer.Ordinal);
 
     private static string CompactName(string name)
+    {
+        if(string.IsNullOrEmpty(name))return "";
+        lock(CompactNameGate)
+        {
+            string cached;
+            if(CompactNameCache.TryGetValue(name,out cached))return cached;
+        }
+        string computed=ComputeCompactName(name);
+        lock(CompactNameGate)
+        {
+            if(CompactNameCache.Count>=512)CompactNameCache.Clear();
+            CompactNameCache[name]=computed;
+        }
+        return computed;
+    }
+
+    private static string ComputeCompactName(string name)
     {
         var core=CoreName.Match(name);
         if(core.Success)return "CPU核"+core.Groups[1].Value+(core.Groups[2].Success?"线程"+core.Groups[2].Value:core.Groups[3].Success?"距温限":"");
@@ -449,6 +516,7 @@ internal static class MetricCatalog
         if(id.StartsWith("memory.",StringComparison.Ordinal)||id.StartsWith("system.",StringComparison.Ordinal))return "Windows GetPerformanceInfo";
         return "设备未发现；保留指标 ID："+id;
     }
+    private static readonly string[] DecimalFormats = { "0", "0.0", "0.00" };
     public static string Format(MetricInfo metric) { return Format(metric,new MetricStyle()); }
     public static string Format(MetricInfo metric,MetricStyle style)
     {
@@ -463,7 +531,7 @@ internal static class MetricCatalog
         if(unit=="B/s")
         {if(Math.Abs(value)>=1073741824){value/=1073741824;unit="GiB/s";}else if(Math.Abs(value)>=1048576){value/=1048576;unit="MiB/s";}else{value/=1024;unit="KiB/s";}}
         else if(unit=="MHz"&&Math.Abs(value)>=1000){value/=1000;unit="GHz";}
-        if(style.Decimals>=0)number=value.ToString(style.Decimals==0?"0":"0."+new string('0',style.Decimals),CultureInfo.InvariantCulture);
+        if(style.Decimals>=0)number=value.ToString(style.Decimals<DecimalFormats.Length?DecimalFormats[style.Decimals]:"0."+new string('0',style.Decimals),CultureInfo.InvariantCulture);
         else if(metric.Id=="app.cpu"&&unit=="%")number=value.ToString("0.0",CultureInfo.InvariantCulture);
         else if(unit=="%"||unit=="°C"||unit=="RPM"||unit=="FPS"||unit=="")number=value.ToString("0",CultureInfo.InvariantCulture);
         else number=value.ToString(unit=="V"||unit=="GHz"?"0.00":"0.0",CultureInfo.InvariantCulture);
@@ -494,8 +562,40 @@ internal static class MetricCatalog
     }
     public static string Reserve(MetricInfo metric,MetricStyle style)
     {
-        string sample=Reserve(metric);
-        if(style.Decimals<0||metric.Unit=="s")return sample;
+        return ApplyReservePrecision(Reserve(metric),metric.Unit,style);
+    }
+    // Compact everyday slot reservations for the live capsule strip; readings wider
+    // than these expand their slot on demand without truncating values.
+    public static string StripReserve(MetricInfo metric)
+    {
+        if(metric.Id=="DASH.HOST")return "DESKTOP-123456";
+        if(metric.Id=="DASH.IP")return "255.255.255.255";
+        if(metric.Id=="DASH.Time")return "23:59:59";
+        if(!string.IsNullOrEmpty(metric.TextValue))return metric.TextValue;
+        switch(metric.Unit){
+            case "%":return metric.Id=="app.cpu"?"100.0%":"100%";
+            case "°C":return "99°C";
+            case "B/s":return "99.9 MiB/s";
+            case "s":return "99d 23h";
+            case "MHz":return "9.99 GHz";
+            case "GiB":return "99.9 GiB";
+            case "MiB":return "999.9 MiB";
+            case "W":return "99.9 W";
+            case "V":return "9.99 V";
+            case "A":return "99.9 A";
+            case "RPM":return "9999 RPM";
+            case "FPS":return "999 FPS";
+            case "":return "9999";
+            default:return "999.9 "+metric.Unit;
+        }
+    }
+    public static string StripReserve(MetricInfo metric,MetricStyle style)
+    {
+        return ApplyReservePrecision(StripReserve(metric),metric.Unit,style);
+    }
+    private static string ApplyReservePrecision(string sample,string unit,MetricStyle style)
+    {
+        if(style.Decimals<0||unit=="s")return sample;
         string fraction=style.Decimals==0?"":"."+new string('0',style.Decimals);
         return ReserveDigits.Replace(sample,m=>{
             int dot=m.Value.IndexOf('.');
@@ -513,16 +613,24 @@ internal sealed class DailyTraffic
     private readonly string filePath,backupPath,tempPath;
     private readonly Dictionary<string,double[]> history=new Dictionary<string,double[]>(StringComparer.Ordinal);
     private string day;
+    private long nextMidnightTicks;
+    private double[] todayBucket;
     private long lastSave;
     private bool dirty;
 
     public DailyTraffic(string path)
     {
         filePath=path??DefaultPath;backupPath=filePath+".bak";tempPath=filePath+".tmp";
-        day=Today();Load();
+        RefreshDay();Load();
+        if(!history.TryGetValue(day,out todayBucket)){todayBucket=new double[2];history[day]=todayBucket;}
     }
 
-    private static string Today(){return DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
+    private void RefreshDay()
+    {
+        var localToday=DateTime.Today;
+        day=localToday.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        nextMidnightTicks=localToday.AddDays(1).Ticks;
+    }
 
     private void Load()
     {
@@ -563,19 +671,22 @@ internal sealed class DailyTraffic
 
     private double[] TodayBucket()
     {
-        string key=Today();
-        if(key!=day){day=key;dirty=true;}
-        double[] bucket;
-        if(!history.TryGetValue(key,out bucket)){bucket=new double[2];history[key]=bucket;}
-        return bucket;
+        if(DateTime.Now.Ticks>=nextMidnightTicks||todayBucket==null)
+        {
+            string prev=day;
+            RefreshDay();
+            if(day!=prev)dirty=true;
+            if(!history.TryGetValue(day,out todayBucket)){todayBucket=new double[2];history[day]=todayBucket;}
+        }
+        return todayBucket;
     }
 
     public void Add(long sent,long received)
     {
         var bucket=TodayBucket();
         bucket[0]+=sent;bucket[1]+=received;dirty=true;
-        long now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds;
-        if(now-lastSave>60000){lastSave=now;Save();}
+        long now=Stopwatch.GetTimestamp();
+        if(lastSave==0||now-lastSave>60*Stopwatch.Frequency){lastSave=now;Save();}
     }
 
     public double UpGiB{get{return TodayBucket()[0]/1073741824.0;}}
@@ -632,7 +743,9 @@ internal sealed class SystemMetrics : IDisposable
                     id.StartsWith("NET.",StringComparison.Ordinal)||id.StartsWith("DATA.",StringComparison.Ordinal))networkStatus=true;
                 if(id.StartsWith("volume:",StringComparison.Ordinal))volumes=true;
             }
-        var items=MetricCatalog.Common().ToDictionary(m=>m.Id,StringComparer.Ordinal);
+        var common=MetricCatalog.Common();
+        var items=new Dictionary<string,MetricInfo>(common.Length+8,StringComparer.Ordinal);
+        for(int i=0;i<common.Length;i++)items[common[i].Id]=common[i];
         ulong nextIdle,nextKernel,nextUser;
         if(!Native.GetSystemTimes(out nextIdle,out nextKernel,out nextUser))throw new Win32Exception(Marshal.GetLastWin32Error(),"CPU采样失败。");
         long now=Stopwatch.GetTimestamp();double seconds=lastTick==0?0:(now-lastTick)/(double)Stopwatch.Frequency;

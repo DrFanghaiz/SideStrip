@@ -76,6 +76,7 @@ internal sealed class MonitorBar : Form
     private readonly ToolTip tip=new ToolTip{AutoPopDelay=15000};
     private readonly NotifyIcon tray=new NotifyIcon();
     private readonly HoverPopover hoverPopover=new HoverPopover();
+    private readonly BarShadow shadow=new BarShadow();
     private readonly ContextMenuStrip pillMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ContextMenuStrip trayMenu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5)};
     private readonly ToolStripMenuItem monitorMenu=new ToolStripMenuItem("停靠显示器");
@@ -107,6 +108,8 @@ internal sealed class MonitorBar : Form
     private Rectangle activeMonitorBounds;
     private string permissionStatus="等待检查硬件读取权限…";
     private int revision,retryRevision,discoveryRequest=1,completedDiscovery,fallbackGraceChecks;
+    private bool fullDiscoveryDone,initialTrimDone;
+    private long lastFullscreenCheckTicks;
     private DateTime discoveryStartedUtc=DateTime.UtcNow;
     private readonly System.Windows.Forms.Timer discoveryWatchdog=new System.Windows.Forms.Timer();
     private readonly System.Windows.Forms.Timer displayTimer=new System.Windows.Forms.Timer();
@@ -149,9 +152,9 @@ internal sealed class MonitorBar : Form
         pillMenu.Items.Add("打开任务管理器",null,delegate{OpenSystemTool("taskmgr.exe","任务管理器");});
         pillMenu.Items.Add("打开资源监视器",null,delegate{OpenSystemTool("resmon.exe","资源监视器");});
         pillMenu.Items.Add(new ToolStripSeparator());
-        pillMenu.Items.Add("管理监控项…",null,delegate{OpenSettings(2);});
-        pillMenu.Items.Add("配置阈值…",null,delegate{OpenSettings(3);});
-        pillMenu.Items.Add("横条外观与位置…",null,delegate{OpenSettings(1);});
+        pillMenu.Items.Add("显示内容…",null,delegate{OpenSettings(0);});
+        pillMenu.Items.Add("样式与位置…",null,delegate{OpenSettings(1);});
+        pillMenu.Items.Add("自定义阈值…",null,delegate{OpenSettings(3);});
         fullscreenTimer.Tick+=delegate{RefreshFullscreen();};
         tray.DoubleClick+=delegate{if(settings.TrayDoubleClick==1)ToggleVisibility();else OpenSettings();};
         worker.DoWork+=Collect;worker.ProgressChanged+=Sampled;worker.RunWorkerCompleted+=Collected;
@@ -360,7 +363,7 @@ internal sealed class MonitorBar : Form
                 if(newHover==null||oldAnchor!=RectangleToScreen(newHover.Bounds))HideHover();
                 else UpdateHoverSnapshot();
             }
-            RefreshFullscreen();Invalidate();
+            RefreshFullscreen();SyncShadow();Invalidate();
         }
         finally{positioning=false;}
     }
@@ -384,6 +387,18 @@ internal sealed class MonitorBar : Form
             fullscreen=previousFullscreen;hiddenByFullscreen=previousHidden;
             throw new Win32Exception(error,"无法更新停靠栏的全屏避让状态。");
         }
+        SyncShadow();
+    }
+    private void SyncShadow()
+    {
+        if(closingRequested)return;
+        if(!registered||!Visible||barHidden||hiddenByFullscreen){shadow.Hide();return;}
+        shadow.Sync(Bounds,settings.DockEdge=="Bottom",colors.Dark,settings.BarOpacity,scale,fullscreen);
+    }
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        SyncShadow();
     }
     private void Unregister(){if(!registered)return;registered=false;var data=Data();Native.SHAppBarMessage(1,ref data);}
     private void ShowBar()
@@ -426,7 +441,7 @@ internal sealed class MonitorBar : Form
                 settings.WindowX=settingsForm.Location.X;settings.WindowY=settingsForm.Location.Y;
                 try{settings.Save();}catch(Exception){}
             }
-            settingsForm=null;BeginSample();};settingsForm.Show();settingsForm.Activate();BeginSample();UpdateSettings();
+            settingsForm=null;BeginSample();Native.TrimMemory();};settingsForm.Show();settingsForm.Activate();BeginSample();UpdateSettings();
     }
     private MetricInfo[] CatalogueForSettings()
     {
@@ -527,6 +542,7 @@ internal sealed class MonitorBar : Form
         tray.Visible=settings.ShowTrayIcon||settings.ClickThrough;
         Opacity=Math.Max(0.6,Math.Min(1.0,settings.BarOpacity/100.0));
         ApplyClickThrough(settings.ClickThrough);
+        SyncShadow();
         if(applyAutoStart)ApplyAutoStart(settings.AutoStart);
     }
     private void ApplyStartupSettings()
@@ -618,6 +634,7 @@ internal sealed class MonitorBar : Form
         trayMenu.BackColor=colors.Surface;trayMenu.ForeColor=colors.Ink;trayMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
         pillMenu.BackColor=colors.Surface;pillMenu.ForeColor=colors.Ink;pillMenu.Renderer=new ToolStripProfessionalRenderer(new MenuPalette(colors));
         preferences.Invalidate();more.Invalidate();Invalidate();UpdateHoverSnapshot();
+        SyncShadow();
         visibilityItem.Text=barHidden?"显示监控栏":"隐藏监控栏";
         clickThroughItem.Text=settings.ClickThrough?"关闭鼠标穿透":"开启鼠标穿透";
     }
@@ -661,20 +678,22 @@ internal sealed class MonitorBar : Form
     internal static MetricInfo[] Combine(MetricInfo[] system,HardwareReading devices,MetricInfo[] disks,
         string[] selected,bool includeCatalogue,bool includeAllHardware)
     {
-        var items=system.ToDictionary(m=>m.Id,StringComparer.Ordinal);
-        items["cpu.temperature"].Value=devices.CpuTemperature;items["cpu.temperature"].Status=devices.CpuTemperatureStatus;
-        items["cpu.temperature"].Source=devices.CpuTemperatureSource;
-        foreach(string id in new[]{"cpu.usage","cpu.temperature"}){items[id].Device=devices.CpuName??"";items[id].DeviceId=devices.CpuId??"";}
-        items["gpu.usage"].Value=devices.GpuLoad;items["gpu.usage"].Status=devices.GpuStatus;
-        items["gpu.usage"].Source=devices.GpuLoadSource;
-        items["gpu.temperature"].Value=devices.GpuTemperature;items["gpu.temperature"].Status=devices.GpuStatus;
-        items["gpu.temperature"].Source=devices.GpuTemperatureSource;
-        foreach(string id in new[]{"gpu.usage","gpu.temperature"}){items[id].Device=devices.ActiveGpuName??"";items[id].DeviceId=devices.ActiveGpuId??"";}
+        var items=new Dictionary<string,MetricInfo>(system.Length+disks.Length+(includeCatalogue||includeAllHardware?40+devices.Sensors.Length:selected.Length),StringComparer.Ordinal);
+        for(int i=0;i<system.Length;i++)items[system[i].Id]=system[i];
+        var cpuUsage=items["cpu.usage"];var cpuTemp=items["cpu.temperature"];
+        cpuTemp.Value=devices.CpuTemperature;cpuTemp.Status=devices.CpuTemperatureStatus;cpuTemp.Source=devices.CpuTemperatureSource;
+        cpuUsage.Device=cpuTemp.Device=devices.CpuName??"";cpuUsage.DeviceId=cpuTemp.DeviceId=devices.CpuId??"";
+        var gpuUsage=items["gpu.usage"];var gpuTemp=items["gpu.temperature"];
+        gpuUsage.Value=devices.GpuLoad;gpuUsage.Status=devices.GpuStatus;gpuUsage.Source=devices.GpuLoadSource;
+        gpuTemp.Value=devices.GpuTemperature;gpuTemp.Status=devices.GpuStatus;gpuTemp.Source=devices.GpuTemperatureSource;
+        gpuUsage.Device=gpuTemp.Device=devices.ActiveGpuName??"";gpuUsage.DeviceId=gpuTemp.DeviceId=devices.ActiveGpuId??"";
         if(includeCatalogue||includeAllHardware)
             foreach(var item in MetricCatalog.Hardware(devices))items[item.Id]=item;
-        foreach(var item in disks)items[item.Id]=item;
+        for(int i=0;i<disks.Length;i++)items[disks[i].Id]=disks[i];
         MetricCatalog.ResolveLiteItems(items,devices,includeCatalogue?null:selected);
-        return items.Values.ToArray();
+        var result=new MetricInfo[items.Count];
+        items.Values.CopyTo(result,0);
+        return result;
     }
     private void Collect(object sender,DoWorkEventArgs e)
     {
@@ -683,21 +702,30 @@ internal sealed class MonitorBar : Form
             Work configured=null;
             bool includeAllHardware=false,needsDisk=false;
             string[] systemIds=null;
+            HashSet<string> sensorTypes=null;
             while(!worker.CancellationPending)
             {
                 var work=Interlocked.CompareExchange(ref requestedWork,null,null);EnsureCollectors(work);
                 var options=work.Settings;
                 var selected=options.MetricIds;
-                if(work.Discovery!=completedDiscovery)
+                bool needsExplicitDiscovery = work.Discovery > 1 && work.Discovery != completedDiscovery;
+                bool needsLegacyLhmDiscovery = !fullDiscoveryDone && selected.Any(id => id.StartsWith("lhm:", StringComparison.Ordinal));
+                bool needsSettingsDiscovery = !fullDiscoveryDone && work.SettingsOpen;
+                if(needsExplicitDiscovery || needsLegacyLhmDiscovery || needsSettingsDiscovery)
                 {
                     var all=hardware.Discover();hardwareGroups.Clear();foreach(var sensor in all.Sensors)hardwareGroups["lhm:"+sensor.Id]=sensor.Group;
                     MetricInfo[] disks;using(var discoveryDisk=new DiskMetrics())disks=discoveryDisk.Read();
-                    completedDiscovery=work.Discovery;
+                    completedDiscovery=work.Discovery;fullDiscoveryDone=true;
                     worker.ReportProgress(0,new Reading{Revision=work.Revision,Discovery=completedDiscovery,IsCatalogue=true,
                         PermissionStatus=all.PermissionStatus,
                         Metrics=Combine(systemMetrics.Read(selected,true,work.SettingsOpen,options.NetworkMode,options.NetworkAdapterId),
                             all,disks,selected,true,true)});
                     if(worker.CancellationPending)break;
+                }
+                else if(work.Discovery!=completedDiscovery)
+                {
+                    // Fast startup: skip probing unselected hardware drivers until Settings opens or user clicks Refresh.
+                    completedDiscovery=work.Discovery;
                 }
                 if(work.Hidden&&!work.SettingsOpen)
                 {
@@ -710,11 +738,12 @@ internal sealed class MonitorBar : Form
                     includeAllHardware=selected.Any(id=>id.StartsWith("lhm:",StringComparison.Ordinal));
                     needsDisk=work.SettingsOpen||selected.Any(id=>id.StartsWith("pdh:",StringComparison.Ordinal)||MetricCatalog.LiteNeedsDisk(id));
                     systemIds=SystemIdsFor(selected);
+                    sensorTypes=work.SettingsOpen||includeAllHardware?null:MetricCatalog.SelectedSensorTypes(selected);
                     configured=work;
                 }
                 if(needsDisk&&diskMetrics==null)diskMetrics=new DiskMetrics();
                 if(!needsDisk&&diskMetrics!=null){diskMetrics.Dispose();diskMetrics=null;}
-                var devices=hardware.Read(work.SettingsOpen,work.SettingsOpen||includeAllHardware);
+                var devices=hardware.Read(work.SettingsOpen,work.SettingsOpen||includeAllHardware,sensorTypes);
                 var metrics=Combine(systemMetrics.Read(systemIds,false,work.SettingsOpen,options.NetworkMode,options.NetworkAdapterId),
                     devices,diskMetrics==null?new MetricInfo[0]:diskMetrics.Read(selected,false,work.SettingsOpen),
                     selected,work.SettingsOpen,includeAllHardware);
@@ -763,9 +792,11 @@ internal sealed class MonitorBar : Form
                     thresholdLevels[id]=thresholdTracker.Evaluate(id,value,threshold,settings.ThresholdHoldSec,sample.Ticks);
                 }
         }
-        RefreshFullscreen();
+        long fsNow=Stopwatch.GetTimestamp();
+        if(fsNow-lastFullscreenCheckTicks>=Stopwatch.Frequency/3){lastFullscreenCheckTicks=fsNow;RefreshFullscreen();}
         bool needsWidth=RefreshRender();
         if(!barHidden&&(!registered||layout==null||needsWidth||Signature()!=layoutSignature))Reveal();
+        if(!initialTrimDone&&!discovering&&!sample.IsCatalogue){initialTrimDone=true;Native.TrimMemory();}
         UpdateHoverSnapshot();
         if(openSettingsOnStart&&!discovering)BeginInvoke((Action)delegate{OpenSettings();});
         UpdateTrayText("SideStrip · "+settings.MetricIds.Length+" 项 · "+(layout==null?"等待布局":layout.RowCount+" 行"));
@@ -911,7 +942,7 @@ internal sealed class MonitorBar : Form
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        closingRequested=true;HideHover();pillMenu.Close();fullscreenTimer.Stop();worker.CancelAsync();wake.Set();Unregister();tray.Visible=false;
+        closingRequested=true;shadow.Hide();HideHover();pillMenu.Close();fullscreenTimer.Stop();worker.CancelAsync();wake.Set();Unregister();tray.Visible=false;
         if(settingsForm!=null&&!settingsForm.IsDisposed)settingsForm.ForceClose();
         if(worker.IsBusy&&e.CloseReason!=CloseReason.WindowsShutDown){e.Cancel=true;Hide();}
         base.OnFormClosing(e);
@@ -922,7 +953,7 @@ internal sealed class MonitorBar : Form
         {
             resourcesDisposed=true;closingRequested=true;
             if(displaySettingsChanged!=null){SystemEvents.DisplaySettingsChanged-=displaySettingsChanged;displaySettingsChanged=null;}
-            hoverPopover.Dispose();pillMenu.Dispose();fullscreenTimer.Dispose();displayTimer.Dispose();discoveryWatchdog.Dispose();Unregister();worker.CancelAsync();wake.Set();
+            shadow.Dispose();hoverPopover.Dispose();pillMenu.Dispose();fullscreenTimer.Dispose();displayTimer.Dispose();discoveryWatchdog.Dispose();Unregister();worker.CancelAsync();wake.Set();
             if(!worker.IsBusy){worker.Dispose();wake.Dispose();}
             tray.Dispose();trayMenu.Dispose();if(trayIcon!=null)trayIcon.Dispose();tip.Dispose();labelFont.Dispose();valueFont.Dispose();unitFont.Dispose();if(menuFont!=null)menuFont.Dispose();if(groupFont!=null)groupFont.Dispose();
         }
@@ -942,8 +973,7 @@ internal sealed class MonitorBar : Form
             StripRenderer.DrawGroup(g,cell.Bounds,group.Key,group.Title,group.Items,settings,current,
                 colors,groupFont,labelFont,valueFont,unitFont,scale,group.Key==hoverKey,samplingError!=null,ValueColor,valueReservations);
         }
-        int edge=settings.DockEdge=="Bottom"?0:Height-1;
-        g.DrawLine(Ui.PenOf(colors.Line,1f),0,edge,Width,edge);
+        StripRenderer.DrawEdge(g,ClientRectangle,settings.DockEdge=="Bottom",colors,scale);
     }
     private void UpdateHoverSnapshot()
     {

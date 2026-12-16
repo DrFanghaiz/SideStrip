@@ -42,6 +42,7 @@ internal static class StripUpgradeChecks
         });
         Check("density sizes and row alignment", CheckLayout);
         Check("CPU and network item positions are unchanged", CheckSlots);
+        Check("compact everyday reservations stay single row on 1200px sub-display", CheckCompactSingleRow);
         Check("fullscreen geometry and shell exclusions", CheckFullscreen);
         Check("strip and popover text contrast", CheckContrast);
         Check("live snapshots and light/dark popover fixtures", delegate { CheckPopovers(args[0]); });
@@ -115,6 +116,56 @@ internal static class StripUpgradeChecks
                 Assert(width == StripRenderer.MeasureGroup(g, key, caption, group, settings, current, reserves, false, title, label, value, unit, 1),
                     key + " group width changed.");
             }
+        }
+    }
+
+    private static void CheckCompactSingleRow()
+    {
+        var settings = new AppSettings { BarDensity = "Compact", BarFontSize = 12f, BarFont = "Segoe UI Variable Text" };
+        float scale = 1.5f;
+        var cpu = new[] {
+            Metric("cpu.usage", "CPU 使用率", "%", 71),
+            Metric("cpu.temperature", "CPU 温度", "°C", 53),
+            Metric("CPU.Clock", "CPU 频率", "MHz", 3990),
+            Metric("CPU.Power", "CPU 功耗", "W", 53.8)
+        };
+        var gpu = new[] {
+            Metric("gpu.usage", "GPU 使用率", "%", 12),
+            Metric("gpu.temperature", "GPU 温度", "°C", 55),
+            Metric("GPU.Power", "GPU 功耗", "W", 30.0)
+        };
+        var mem = new[] {
+            Metric("MEM.Load", "内存占用", "%", 66),
+            Metric("memory.used", "已用内存", "GiB", 21.0)
+        };
+        var disk = new[] {
+            Metric("DISK.Read", "磁盘读取", "B/s", 12.5 * 1048576),
+            Metric("DISK.Write", "磁盘写入", "B/s", 3.3 * 1048576)
+        };
+        var groups = new[] { cpu, gpu, mem, disk };
+        var keys = new[] { "CPU", "GPU", "MEM", "DISK" };
+        var current = new Dictionary<string, MetricInfo>(StringComparer.Ordinal);
+        foreach (var group in groups)
+            foreach (var item in group) current[item.Id] = item;
+        var reserves = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var bitmap = new Bitmap(1200, 80))
+        using (var g = Graphics.FromImage(bitmap))
+        using (var title = new Font("Microsoft YaHei UI", (settings.BarFontSize - 2f) * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var label = new Font("Microsoft YaHei UI", (settings.BarFontSize - 2.5f) * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var value = new Font(settings.BarFont, settings.BarFontSize * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var unit = new Font(settings.BarFont, (settings.BarFontSize - 3f) * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+        {
+            var widths = new int[groups.Length];
+            for (int i = 0; i < groups.Length; i++)
+                widths[i] = StripRenderer.MeasureGroup(g, keys[i], StripLayout.GroupTitle(keys[i]), groups[i],
+                    settings, current, reserves, true, title, label, value, unit, scale);
+            var layout = StripLayout.Create(keys, widths, 1200, 300, scale, "Left", "Compact");
+            Assert(layout.RowCount == 1, "Expected 1 row on 1200px @ 1.5x Compact, got " + layout.RowCount + " rows.");
+
+            int basePower = widths[0];
+            current["CPU.Power"].Value = 165.4;
+            int expandedPower = StripRenderer.MeasureGroup(g, "CPU", "CPU", cpu, settings, current, reserves, true, title, label, value, unit, scale);
+            Assert(expandedPower > basePower && reserves.ContainsKey("CPU.Power"), "Readings wider than StripReserve must still expand the slot.");
         }
     }
 

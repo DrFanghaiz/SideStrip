@@ -24,6 +24,9 @@ SideStrip/verification/**/*.dll
 SideStrip/research/LiteMonitor/official-v1.3.6/
 SideStrip/research/LiteMonitor/source/
 
+# ---- Iterative design drafts ----
+SideStrip/design-drafts/
+
 # ---- Misc ----
 *.pid
 Thumbs.db

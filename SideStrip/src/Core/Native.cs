@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -38,6 +39,26 @@ internal static class Native
     internal static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BlendFunction
+    {
+        public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat;
+    }
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool UpdateLayeredWindow(IntPtr window, IntPtr destinationDC, ref Point destination,
+        ref Size size, IntPtr sourceDC, ref Point source, uint colorKey, ref BlendFunction blend, uint flags);
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")]
+    internal static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("gdi32.dll")]
+    internal static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")]
+    internal static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")]
+    internal static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")]
+    internal static extern bool DeleteObject(IntPtr obj);
     [DllImport("user32.dll")]
     internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
@@ -48,6 +69,19 @@ internal static class Native
     internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("kernel32.dll")]
     internal static extern int GetCurrentProcessId();
+    [DllImport("kernel32.dll")]
+    internal static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minSize, IntPtr maxSize);
+    internal static void TrimMemory()
+    {
+        try
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+            SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+        }
+        catch { }
+    }
     [DllImport("dwmapi.dll")]
     internal static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out Rect value, int size);
     [DllImport("kernel32.dll", SetLastError = true)]

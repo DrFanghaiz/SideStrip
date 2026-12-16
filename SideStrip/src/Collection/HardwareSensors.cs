@@ -35,6 +35,14 @@ internal sealed class HardwareSensors : IDisposable
     private readonly bool canRequestElevation, pawnIoAccessible;
     private static readonly string[] CpuTemperatureNames =
         { "CPU Package", "Package", "Core (Tctl/Tdie)", "Core (Tdie)", "Core (Tctl)", "Core Max" };
+    private sealed class SensorMeta
+    {
+        public string Id, Name, Group, HardwareName, HardwareId, SensorType, Unit, Source;
+        public bool DriverFps;
+    }
+
+    private readonly Dictionary<ISensor, SensorMeta> sensorCache = new Dictionary<ISensor, SensorMeta>();
+    private readonly List<SensorReading> reusableReadings = new List<SensorReading>(64);
     private string cpuName, cpuId;
     private HashSet<string> groups = new HashSet<string>(StringComparer.Ordinal);
     private bool opened;
@@ -70,6 +78,8 @@ internal sealed class HardwareSensors : IDisposable
         var desired = new HashSet<string>(enabledGroups, StringComparer.Ordinal);
         if (groups.SetEquals(desired) && opened == (desired.Count != 0)) return;
         if (opened) { computer.Close(); opened = false; }
+        sensorCache.Clear();
+        reusableReadings.Clear();
         bool gpu = desired.Contains("GPU");
         // Close Intel GPUs before closing their CPU discovery dependency.
         if (!gpu) computer.IsGpuEnabled = false;
@@ -102,12 +112,16 @@ internal sealed class HardwareSensors : IDisposable
             Configure(AllGroups);
             return Read();
         }
-        finally { Configure(previous); }
+        finally
+        {
+            Configure(previous);
+            Native.TrimMemory();
+        }
     }
 
     public HardwareReading Read() { return Read(true, true); }
 
-    public HardwareReading Read(bool includeDetails, bool includeAllGpus)
+    public HardwareReading Read(bool includeDetails, bool includeAllGpus, HashSet<string> sensorTypes = null)
     {
         var reading = new HardwareReading
         {
@@ -135,15 +149,15 @@ internal sealed class HardwareSensors : IDisposable
         // Empty selection means the first GPU enumerated by LHM.
         var active = string.IsNullOrEmpty(requestedGpuId) ? gpus.FirstOrDefault()
             : gpus.FirstOrDefault(h => h.Identifier.ToString() == requestedGpuId);
-        var sensors = new List<SensorReading>();
         foreach (var item in hardware)
         {
             // GPU discovery enables the CPU group, but unselected CPU is not sampled.
             string group = GroupFor(item.HardwareType);
             if (groups.Contains(group) && (group != "GPU" || includeAllGpus || item == active))
-                ReadHardware(item, sensors, includeDetails);
+                ReadHardware(item, reusableReadings, includeDetails, sensorTypes);
         }
-        reading.Sensors = sensors.ToArray();
+        reading.Sensors = reusableReadings.ToArray();
+        reusableReadings.Clear();
 
         if (groups.Contains("CPU"))
         {
@@ -221,33 +235,84 @@ internal sealed class HardwareSensors : IDisposable
         foreach (var child in hardware.SubHardware) DisableHistory(child);
     }
 
-    private void ReadHardware(IHardware hardware, List<SensorReading> readings, bool includeDetails)
+    private void ReadHardware(IHardware hardware, List<SensorReading> readings, bool includeDetails, HashSet<string> sensorTypes)
     {
         hardware.Update();
+        var hwType = hardware.HardwareType;
+        string hwId = null;
+        string hwGroup = GroupFor(hwType);
         foreach (var sensor in hardware.Sensors)
         {
             // Includes sensors first exposed by this Update. Zero clears LHM's own
             // default one-day history and prevents future history accumulation.
             if (sensor.ValuesTimeWindow != TimeSpan.Zero) sensor.ValuesTimeWindow = TimeSpan.Zero;
-            bool driverFps = hardware.HardwareType == HardwareType.GpuAmd &&
-                sensor.SensorType == SensorType.Factor && sensor.Name == "Fullscreen FPS";
+            // Summary CPU/GPU readings use the live hardware directly below.
+            if (sensorTypes != null && !sensorTypes.Contains(SensorTypeName(sensor.SensorType))) continue;
+            SensorMeta meta;
+            if (!sensorCache.TryGetValue(sensor, out meta))
+            {
+                if (hwId == null) hwId = hardware.Identifier.ToString();
+                bool isDriverFps = hwType == HardwareType.GpuAmd &&
+                    sensor.SensorType == SensorType.Factor && sensor.Name == "Fullscreen FPS";
+                string sid = sensor.Identifier.ToString();
+                meta = new SensorMeta {
+                    Id = sid,
+                    Name = sensor.Name,
+                    Group = hwGroup,
+                    HardwareName = hardware.Name,
+                    HardwareId = hwId,
+                    SensorType = SensorTypeName(sensor.SensorType),
+                    Unit = isDriverFps ? "FPS" : UnitFor(sensor.SensorType),
+                    Source = "LibreHardwareMonitor · " + hardware.Name + " · " + sensor.Name + " [" + sid + "]",
+                    DriverFps = isDriverFps
+                };
+                sensorCache[sensor] = meta;
+            }
             // AMD initializes this counter to -1 before its first successful read.
-            bool readable = HasReading(sensor) && (!driverFps || sensor.Value.Value >= 0);
+            bool readable = HasReading(sensor) && (!meta.DriverFps || sensor.Value.Value >= 0);
             string status = readable ? "可读" : "当前不可读";
-            if (!readable && hardware.HardwareType == HardwareType.Cpu && !pawnIoAccessible)
+            if (!readable && hwType == HardwareType.Cpu && !pawnIoAccessible)
                 status += "；" + permissionStatus;
-            if (driverFps) status += "：AMD 驱动全屏计数；0 可能表示未统计，非通用窗口/游戏 FPS";
+            if (meta.DriverFps) status += "：AMD 驱动全屏计数；0 可能表示未统计，非通用窗口/游戏 FPS";
             readings.Add(new SensorReading
             {
-                Id = sensor.Identifier.ToString(), Name = sensor.Name,
-                Group = GroupFor(hardware.HardwareType),
-                HardwareName = hardware.Name, HardwareId = hardware.Identifier.ToString(),
-                SensorType = sensor.SensorType.ToString(), Unit = driverFps ? "FPS" : UnitFor(sensor.SensorType),
+                Id = meta.Id, Name = meta.Name,
+                Group = meta.Group,
+                HardwareName = meta.HardwareName, HardwareId = meta.HardwareId,
+                SensorType = meta.SensorType, Unit = meta.Unit,
                 Value = readable ? sensor.Value : null,
-                Status = status, Source = includeDetails ? SourceFor(hardware, sensor) : ""
+                Status = status, Source = includeDetails ? meta.Source : ""
             });
         }
-        foreach (var child in hardware.SubHardware) ReadHardware(child, readings, includeDetails);
+        foreach (var child in hardware.SubHardware) ReadHardware(child, readings, includeDetails, sensorTypes);
+    }
+
+    private static string SensorTypeName(SensorType type)
+    {
+        switch (type)
+        {
+            case SensorType.Voltage: return "Voltage";
+            case SensorType.Current: return "Current";
+            case SensorType.Power: return "Power";
+            case SensorType.Clock: return "Clock";
+            case SensorType.Temperature: return "Temperature";
+            case SensorType.Load: return "Load";
+            case SensorType.Frequency: return "Frequency";
+            case SensorType.Fan: return "Fan";
+            case SensorType.Flow: return "Flow";
+            case SensorType.Control: return "Control";
+            case SensorType.Level: return "Level";
+            case SensorType.Factor: return "Factor";
+            case SensorType.Data: return "Data";
+            case SensorType.SmallData: return "SmallData";
+            case SensorType.Throughput: return "Throughput";
+            case SensorType.TimeSpan: return "TimeSpan";
+            case SensorType.Energy: return "Energy";
+            case SensorType.Noise: return "Noise";
+            case SensorType.Conductivity: return "Conductivity";
+            case SensorType.Humidity: return "Humidity";
+            default: return type.ToString();
+        }
     }
 
     private static string SourceFor(IHardware hardware, ISensor sensor)
@@ -321,11 +386,10 @@ internal sealed class HardwareSensors : IDisposable
 
     private static ISensor FindSensor(IHardware hardware, SensorType type, params string[] names)
     {
+        var sensors = hardware.Sensors;
         foreach (string name in names)
-        {
-            var sensor = hardware.Sensors.FirstOrDefault(s => s.SensorType == type && s.Name == name && HasReading(s));
-            if (sensor != null) return sensor;
-        }
+            foreach (var sensor in sensors)
+                if (sensor.SensorType == type && sensor.Name == name && HasReading(sensor)) return sensor;
         return null;
     }
 

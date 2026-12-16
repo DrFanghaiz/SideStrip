@@ -10,11 +10,74 @@ internal static class StripRenderer
 {
     private const TextFormatFlags TextFlags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
 
+    public static void DrawEdge(Graphics g, Rectangle bar, bool dockBottom, Palette colors, float scale)
+    {
+        int edge = dockBottom ? bar.Top : bar.Bottom - 1;
+        int depth = Math.Min(bar.Height - 1, Math.Max(1, (int)Math.Round(3.5f * scale)));
+        Color shade = colors.Dark ? Color.FromArgb(26, 0, 0, 0) : Color.FromArgb(12, 15, 23, 42);
+        // Antialiasing would split each scanline across two physical pixels.
+        var smoothing = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.None;
+        for (int i = 0; i < depth; i++)
+        {
+            int alpha = (int)Math.Round(shade.A * (1.0 - (double)i / depth));
+            g.FillRectangle(Ui.BrushOf(Color.FromArgb(alpha, shade)), bar.X, edge + (dockBottom ? i + 1 : -i - 1), bar.Width, 1);
+        }
+        g.FillRectangle(Ui.BrushOf(colors.BarEdge), bar.X, edge, bar.Width, 1);
+        g.SmoothingMode = smoothing;
+    }
+
+    private sealed class FontSig
+    {
+        public readonly string Name;
+        public readonly float Size;
+        public readonly FontStyle Style;
+        public readonly GraphicsUnit Unit;
+        public FontSig(Font f) { Name = f.Name; Size = f.Size; Style = f.Style; Unit = f.Unit; }
+        public bool Equals(FontSig other) { return Name == other.Name && Size == other.Size && Style == other.Style && Unit == other.Unit; }
+    }
+
+    private sealed class FontWidthBucket
+    {
+        public FontSig Sig;
+        public readonly Dictionary<string, int> Widths = new Dictionary<string, int>(128, StringComparer.Ordinal);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Font, FontSig> FontSignatures =
+        new System.Runtime.CompilerServices.ConditionalWeakTable<Font, FontSig>();
+    private static readonly object WidthCacheGate = new object();
+    private static readonly List<FontWidthBucket> WidthBuckets = new List<FontWidthBucket>(8);
+
     public static int TextWidth(IDeviceContext context, string text, Font font)
     {
-        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        return context == null ? TextRenderer.MeasureText(text, font, Size.Empty, flags).Width :
-            TextRenderer.MeasureText(context, text, font, Size.Empty, flags).Width;
+        if (string.IsNullOrEmpty(text)) return 0;
+        var sig = FontSignatures.GetValue(font, f => new FontSig(f));
+        lock (WidthCacheGate)
+        {
+            FontWidthBucket bucket = null;
+            for (int i = 0; i < WidthBuckets.Count; i++)
+            {
+                if (WidthBuckets[i].Sig.Equals(sig)) { bucket = WidthBuckets[i]; break; }
+            }
+            if (bucket != null)
+            {
+                int cached;
+                if (bucket.Widths.TryGetValue(text, out cached)) return cached;
+            }
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int measured = context == null
+                ? TextRenderer.MeasureText(text, font, Size.Empty, flags).Width
+                : TextRenderer.MeasureText(context, text, font, Size.Empty, flags).Width;
+            if (bucket == null)
+            {
+                if (WidthBuckets.Count >= 12) WidthBuckets.RemoveAt(0);
+                bucket = new FontWidthBucket { Sig = sig };
+                WidthBuckets.Add(bucket);
+            }
+            if (bucket.Widths.Count >= 384) bucket.Widths.Clear();
+            bucket.Widths[text] = measured;
+            return measured;
+        }
     }
 
     internal static float ValueFontDip(AppSettings options)
@@ -73,7 +136,7 @@ internal static class StripRenderer
         else current.TryGetValue(item.Id, out live);
         string text = live == null ? "—" : MetricCatalog.Format(live, style);
         var value = MeasureValue(context, text, item.Unit, valueFont, unitFont, scale);
-        int reservedWidth = MeasureFormattedText(context, MetricCatalog.Reserve(item, style), item.Unit, valueFont, unitFont, scale);
+        int reservedWidth = MeasureFormattedText(context, MetricCatalog.StripReserve(item, style), item.Unit, valueFont, unitFont, scale);
         if (valueReservations != null)
         {
             string key = style.Decimals < 0 ? item.Id : item.Id + "|precision:" + style.Decimals;
@@ -92,17 +155,32 @@ internal static class StripRenderer
 
     private static int TitleX(float scale) { return R(8 * scale) + Math.Max(2, R(2.5f * scale)) + R(5 * scale); }
 
+    private static float TitleGapDip(AppSettings options)
+    {
+        if (options != null && options.BarDensity == "Compact") return 5.5f;
+        if (options != null && options.BarDensity == "Comfortable") return 8.5f;
+        return 7f;
+    }
+
+    private static float ItemGapDip(AppSettings options)
+    {
+        if (options != null && options.BarDensity == "Compact") return 6f;
+        if (options != null && options.BarDensity == "Comfortable") return 10f;
+        return 8f;
+    }
+
     internal static int[] MeasureItemPositions(IDeviceContext context, string groupKey, string groupTitle,
         IList<MetricInfo> items, AppSettings options, IDictionary<string, MetricInfo> current,
         IDictionary<string, string> valueReservations, Font titleFont, Font labelFont, Font valueFont, Font unitFont, float scale)
     {
         var positions = new int[items.Count];
-        int x = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
+        int itemGap = R(ItemGapDip(options) * scale);
+        int x = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(TitleGapDip(options) * scale);
         for (int i = 0; i < items.Count; i++)
         {
             positions[i] = x;
             x += ComputeItemLayout(context, groupKey, items[i], options, current, valueReservations,
-                false, labelFont, valueFont, unitFont, scale).Width + R(8 * scale);
+                false, labelFont, valueFont, unitFont, scale).Width + itemGap;
         }
         return positions;
     }
@@ -123,13 +201,14 @@ internal static class StripRenderer
         float scale,
         IDictionary<string, int> allocatedValueWidths = null)
     {
-        int width = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(7 * scale);
+        int itemGap = R(ItemGapDip(options) * scale);
+        int width = TitleX(scale) + TextWidth(context, groupTitle, titleFont) + R(TitleGapDip(options) * scale);
         for (int i = 0; i < items.Count; i++)
         {
             var entry = ComputeItemLayout(context, groupKey, items[i], options, current, valueReservations,
                 mutateReservations, labelFont, valueFont, unitFont, scale);
             if (allocatedValueWidths != null) allocatedValueWidths[items[i].Id] = entry.SlotWidth;
-            width += entry.Width + R(8 * scale);
+            width += entry.Width + itemGap;
         }
         return width;
     }
@@ -190,10 +269,11 @@ internal static class StripRenderer
         Color accentBar = hasCrit ? colors.Critical : hasWarn ? colors.Warn : colors.GroupAccent(groupKey);
         Ui.Fill(g, accentBar, new RectangleF(barX, barY, barW, barH), barW / 2f);
 
+        int itemGap = R(ItemGapDip(options) * scale);
         int x = bounds.X + TitleX(scale);
         int titleW = TextWidth(g, groupTitle, titleFont);
         TextRenderer.DrawText(g, groupTitle, titleFont, new Rectangle(x, bounds.Y, titleW, bounds.Height), colors.Muted, fill, TextFlags);
-        x += titleW + R(7 * scale);
+        x += titleW + R(TitleGapDip(options) * scale);
 
         for (int i = 0; i < items.Count; i++)
         {
@@ -203,7 +283,7 @@ internal static class StripRenderer
             var value = entry.Value;
             var live = entry.Live;
             int itemRight = x + entry.Width;
-            int maxContentRight = bounds.Right - R(6 * scale);
+            int maxContentRight = bounds.Right - R(Math.Min(6f, ItemGapDip(options)) * scale);
             if (itemRight > maxContentRight) itemRight = Math.Max(x + entry.PrefixWidth + entry.PrefixGap + value.Width, maxContentRight);
             bool microBar = options.ShowMicroBars && item.Unit == "%" && live != null && live.Value.HasValue && !samplingError;
             int textY = bounds.Y - (microBar ? R(scale) : 0);
@@ -227,7 +307,7 @@ internal static class StripRenderer
                 float width = (float)(Math.Max(0, Math.Min(100, live.Value.Value)) / 100.0 * entry.Width);
                 if (width > 0) Ui.Fill(g, progress, new RectangleF(x, y, width, height), height / 2f);
             }
-            x = itemRight + R(8 * scale);
+            x = itemRight + itemGap;
         }
     }
 }
@@ -235,8 +315,8 @@ internal static class StripRenderer
 // Draws the strip at its real width and row count, using the current draft styles and live readings.
 internal sealed class StripPreview : Control
 {
-    public Palette Colors;
-    public Func<string, MetricInfo> Lookup;
+    public Palette Colors = null;
+    public Func<string, MetricInfo> Lookup = null;
     public float ScaleFactor = 1;
     private AppSettings draft;
     private int targetWidth;
@@ -256,7 +336,8 @@ internal sealed class StripPreview : Control
     }
 
     public float RenderScale { get { return layout == null || Width <= 0 ? 0f : Width / (float)layout.Width; } }
-    public int MaxHeight;
+    private int ShadowHeight { get { return Math.Max(2, (int)Math.Round(7f * dpiScale * RenderScale)); } }
+    public int MaxHeight = 0;
 
     public void SetData(AppSettings options, Screen target, float targetScale)
     {
@@ -343,8 +424,8 @@ internal sealed class StripPreview : Control
     {
         if (resizing) return;
         int minH = (int)Math.Round(40 * ScaleFactor);
-        int barH = layout == null ? minH : (int)Math.Round(layout.Height * (Width / (float)layout.Width));
-        int next = Math.Max(barH, minH);
+        int barH = layout == null ? 0 : (int)Math.Round(layout.Height * RenderScale);
+        int next = Math.Max(barH + ShadowHeight, minH);
         next = Math.Min(next, (int)Math.Round(230 * ScaleFactor));
         if (MaxHeight > 0) next = Math.Min(next, MaxHeight);
         if (Height == next) return;
@@ -421,8 +502,6 @@ internal sealed class StripPreview : Control
         {
             g.SetClip(clipPath);
             g.FillRectangle(Ui.BrushOf(Colors.Bar), 0f, offsetY, Width, barH);
-            int edgeY = dockBottom ? offsetY : offsetY + barH - 1;
-            g.DrawLine(Ui.PenOf(Colors.Line, 1f), 0, edgeY, Width, edgeY);
             var groups = Groups();
             float drawScale = dpiScale * factor;
             for (int i = 0; i < layout.Cells.Length; i++)
@@ -440,6 +519,12 @@ internal sealed class StripPreview : Control
             int icon = (int)Math.Round(16 * drawScale), insetY = offsetY + (int)Math.Round((StripLayout.SingleRowDip(draft.BarDensity) - 16) * drawScale / 2f);
             Ui.Icon(g, "settings", Colors.Muted, Width - (int)Math.Round(56 * drawScale), insetY, icon);
             Ui.Icon(g, "more", Colors.Muted, Width - (int)Math.Round(26 * drawScale), insetY, icon);
+            var bar = new Rectangle(0, offsetY, Width, barH);
+            g.SmoothingMode = SmoothingMode.None;
+            StripRenderer.DrawEdge(g, bar, dockBottom, Colors, drawScale);
+            int shadowH = ShadowHeight;
+            BarShadow.Draw(g, new Rectangle(0, dockBottom ? bar.Top - shadowH : bar.Bottom, Width, shadowH),
+                dockBottom, Colors.Dark, 100);
             g.Restore(state);
         }
     }

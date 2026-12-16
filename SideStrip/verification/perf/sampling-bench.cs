@@ -41,6 +41,19 @@ internal static class SamplingBench
             current["GPU.VRAM"].Value == 4, "The closed-Settings sampling path returned unexpected metrics.");
         Require(MetricCatalog.Hardware(hardware).Length == SensorCount, "The hardware catalogue lost sensors.");
 
+        var selectedTypes = MetricCatalog.SelectedSensorTypes(settings.MetricIds);
+        Require(selectedTypes.SetEquals(new[] { "SmallData", "Data" }), "Default GPU memory candidates changed.");
+        Require(MetricCatalog.SelectedSensorTypes(new[] { "CPU.CoreMax", "CPU.Clock", "GPU.Power" })
+            .SetEquals(new[] { "Load", "Clock", "Power" }), "Selected sensor types are incomplete.");
+        var filtered = new HardwareReading {
+            ActiveGpuId = hardware.ActiveGpuId, GpuLoad = hardware.GpuLoad,
+            GpuTemperature = hardware.GpuTemperature, CpuTemperature = hardware.CpuTemperature,
+            Sensors = hardware.Sensors.Where(s => selectedTypes.Contains(s.SensorType)).ToArray()
+        };
+        foreach (var item in MonitorBar.Combine(system, filtered, disks, settings.MetricIds, false, false))
+            Require(current[item.Id].Value == item.Value && current[item.Id].Status == item.Status,
+                "Filtering changed " + item.Id);
+
         object hotPath = Measure(SyntheticTicks, delegate {
             MonitorBar.Combine(system, hardware, disks, settings.MetricIds, false, false);
         });

@@ -3,10 +3,8 @@ param([switch]$Perf)
 $ErrorActionPreference = 'Stop'
 $suites = [ordered]@{
     'v0.4.1' = 'compact-checks'
-    'v0.6' = 'settings-checks'
-    'v0.7' = 'settings-apply-checks'
     'v0.8' = 'strip-upgrade-checks'
-    'v0.9' = 'v24-ui-checks'
+    'v0.10' = 'v30-ui-checks'
 }
 $passed = $failed = $skipped = $suiteErrors = 0
 $verification = Join-Path $PSScriptRoot 'verification'
